@@ -85,3 +85,24 @@ def test_discard_only_draft_version(client, monkeypatch):
     assert client.delete(path + draft["id"]).status_code == 204
     assert client.get(path + draft["id"]).status_code == 404
     assert client.get(path + plan).status_code == 200
+
+
+def test_conversation_can_suggest_revision_without_material_match(client, monkeypatch):
+    course, _, plan = setup_graph(client, monkeypatch)
+    session = client.post("/api/v1/roadmaps/" + plan + "/approve").json()["sessions"][0]
+
+    class Tutor:
+        async def generate_structured(self, context, schema, instructions):
+            assert context["history"][0]["question"] == "Teach recursion"
+            return schema(answer="Trace a call together.", title="Recursion practice",
+                          edit=dict(session_id=session["stable_id"], description="Trace a recursive call."))
+
+    monkeypatch.setattr(router, "roadmap_generator", Tutor())
+    reply = client.post(f"/api/v1/courses/{course}/assistant", json={
+        "conversation": True, "question": "Add that to our first session.",
+        "history": [{"question":"Teach recursion","answer":"Try tracing a call."}],
+    })
+    reply.raise_for_status()
+    assert reply.json()["edit"]["version"] == plan
+    assert reply.json()["title"] == "Recursion practice"
+    assert client.get("/api/v1/roadmaps/"+plan).json()["sessions"][0]["description"] == session["description"]

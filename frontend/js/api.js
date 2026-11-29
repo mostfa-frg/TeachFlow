@@ -59,7 +59,7 @@ function jsonRequest(path, method, value) {
 }
 
 function askInstructor(course,group,question,history=[]) {
-  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history});
+  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,conversation:true});
 }
 
 const courseApi = {

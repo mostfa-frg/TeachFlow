@@ -34,6 +34,12 @@ class Replay:
         return RoadmapProposal.model_validate(data)
 
     async def generate_structured(self, context, schema, instructions):
+        if schema.__name__ == "ConversationReply":
+            quote = recorded("assistant")["citations"][0]["quote"]
+            source = next((s for s in context["sources"] if quote in s["text"]), None)
+            if context["question"].strip().lower() == "what is a loop?" and source:
+                return schema(title="Explaining loops", answer=quote, citations=[dict(ref=source["ref"], quote=quote)])
+            return schema(answer="This is the offline demo. Ask for a group briefing here, or start the normal app with your model configured for open-ended discussion and session revisions.")
         if schema.__name__ == "TeachingReply":
             return schema(answer="Recorded demo reply: Start a lesson with one observable goal, model a worked example, then ask learners to apply it independently. For live replies to your own prompts, use the configured app.")
         if schema.__name__ == "Coverage":
