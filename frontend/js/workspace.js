@@ -38,9 +38,9 @@ function workspaceView(screen, course, group, escape, loadStatus = 'ready') {
     ${screen==='approvals'?`<h2>Approval history</h2><ul>${(course?.history||[]).map(e=>`<li>${escape(e.timestamp)} · ${escape(e.item)} · ${escape(e.state)}</li>`).join('')||'<li>No changes yet.</li>'}</ul>`:''}</section>`;
 }
 
-function showFixtureBanner() {
+function showFixtureBanner(event) {
   const banner = document.createElement('p');
   banner.id = 'fixture-mode';
-  banner.textContent = 'Synthetic demonstration · recorded provider responses';
+  banner.textContent = event.offlineOutline ? 'Offline demo · roadmaps use your materials · chat and review use recorded replies' : 'Synthetic demonstration · recorded provider responses';
   document.body.prepend(banner);
 }

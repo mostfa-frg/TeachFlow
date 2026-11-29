@@ -162,6 +162,7 @@ def run(port, serve, empty=False, browser_check=False):
             os.environ,
             TEACHFLOW_DATA_DIR=temp,
             TEACHFLOW_REPLAY_RUN=replay_run,
+            TEACHFLOW_OUTLINE="1" if empty else "0",
             DATABASE_URL="sqlite:///" + Path(temp, "demo.db").as_posix(),
             LLM_API_KEY="",
             PYTHONPATH=os.pathsep.join([str(ROOT / "backend"), str(ROOT / "scripts")]),

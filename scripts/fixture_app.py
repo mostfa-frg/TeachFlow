@@ -7,6 +7,7 @@ from pathlib import Path
 from app.api.v1.router import get_roadmap_generator
 from app.main import app
 from app.schemas import RoadmapProposal
+from material_outline import outline
 from app.services import InvalidRoadmap
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -20,6 +21,8 @@ def recorded(name):
 
 class Replay:
     async def generate(self, context):
+        if os.environ.get("TEACHFLOW_OUTLINE") == "1":
+            return outline(context)
         data = recorded("roadmap")
         files = {m["filename"]: m["id"] for m in context["materials"]}
         for session in data["sessions"]:
@@ -64,5 +67,7 @@ async def label_replay(request, call_next):
     response.headers["X-TeachFlow-Run"] = os.environ.get(
         "TEACHFLOW_REPLAY_RUN", "manual"
     )
+    if os.environ.get("TEACHFLOW_OUTLINE") == "1":
+        response.headers["X-TeachFlow-Roadmap"] = "offline-outline"
     response.headers["X-TeachFlow-Demo"] = "recorded"
     return response
