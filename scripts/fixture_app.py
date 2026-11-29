@@ -31,6 +31,8 @@ class Replay:
         return RoadmapProposal.model_validate(data)
 
     async def generate_structured(self, context, schema, instructions):
+        if schema.__name__ == "TeachingReply":
+            return schema(answer="Recorded demo reply: Start a lesson with one observable goal, model a worked example, then ask learners to apply it independently. For live replies to your own prompts, use the configured app.")
         if schema.__name__ == "Coverage":
             return schema.model_validate(recorded("review"))
         if schema.__name__ == "PackageDraft":

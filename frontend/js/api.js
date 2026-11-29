@@ -56,8 +56,8 @@ function jsonRequest(path, method, value) {
   return apiRequest(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 }
 
-function askInstructor(course,group,question) {
-  return jsonRequest('/courses/'+course+'/assistant','POST',{group_id:group,question});
+function askInstructor(course,group,question,history=[]) {
+  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history});
 }
 
 const courseApi = {

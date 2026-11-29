@@ -926,3 +926,12 @@ def diff_versions(roadmap_id: str, other_id: str, db: Session = Depends(get_db))
 
     return dict(sessions=changes(ordered_sessions(a), ordered_sessions(b), lambda s: s["id"]),
                 links=changes(a.session_edges, b.session_edges, lambda e: (e.from_session_id, e.to_session_id, e.edge_type)))
+
+@router.delete("/api/v1/roadmaps/{roadmap_id}", status_code=204)
+def discard_roadmap(roadmap_id: str, db: Session = Depends(get_db)):
+    draft = _get_roadmap(db, roadmap_id)
+    if draft.state != "draft":
+        raise HTTPException(409, "Only a draft roadmap can be discarded.")
+    db.add(ApprovalEvent(course_id=draft.course_id, entity_id=draft.id, item="roadmap", state="discarded"))
+    db.delete(draft)
+    db.commit()
