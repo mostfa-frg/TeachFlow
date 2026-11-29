@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections import defaultdict, deque
 from pathlib import Path
@@ -11,6 +12,8 @@ from app.ingestion import CODE_TYPES
 from app.graph import validate_session_graph
 from app.core.config import Settings, settings
 from app.schemas import RoadmapProposal
+from app.roadmap_batches import passage_batches, subdivide, combine
+from pydantic import ValidationError
 
 
 class GeneratorNotConfigured(RuntimeError):
@@ -56,7 +59,41 @@ class OpenAICompatibleRoadmapGenerator:
             "session's topic_id field.\n\n"
             "Keep each identifier inside the schema constraints."
         )
-        return await self.generate_structured(context, RoadmapProposal, system)
+        batches = deque(passage_batches(context.get("chunks", []), self.config.roadmap_batch_bytes))
+        parts = []
+        splits = 0
+        waited_for_rate_limit = False
+        while batches:
+            passages = batches.popleft()
+            sources = {c["id"]: c["material_id"] for c in passages}
+            material_ids = set(sources.values())
+            materials = [m for m in context.get("materials", []) if m["id"] in material_ids]
+            request = dict(context, chunks=passages, materials=materials)
+            if batches or parts or splits:
+                request["scope"] = "Plan only the lessons supported by this batch. Other sections are prepared separately."
+            try:
+                part = await self.generate_structured(request, RoadmapProposal, system)
+            except httpx.HTTPStatusError as error:
+                delay = error.response.headers.get("Retry-After", "")
+                if (error.response.status_code == 429 and not waited_for_rate_limit
+                        and delay.isascii() and delay.isdigit() and len(delay) <= 2 and int(delay) <= 30):
+                    waited_for_rate_limit = True
+                    await asyncio.sleep(int(delay))
+                    batches.appendleft(passages)
+                    continue
+                halves = subdivide(passages) if error.response.status_code == 413 else None
+                if not halves or splits >= 16:
+                    raise
+                splits += 1
+                batches.extendleft(reversed(halves))
+                continue
+            validate_roadmap(part, material_ids)
+            validate_chunk_references(part, sources)
+            parts.append((passages, part))
+        try:
+            return combine(parts)
+        except ValidationError as error:
+            raise InvalidRoadmap("The combined roadmap exceeds the supported plan size. Request fewer topics or sessions.") from error
 
     async def generate_structured(self, context, schema, instructions):
         if not self.config.llm_api_key or not self.config.llm_model:
@@ -191,3 +228,27 @@ def extract_document(path: Path, extension: str) -> tuple[str, bool]:
             raise MaterialExtractionError("Text could not be extracted from any PDF page.")
         return "\f".join(pages), failed > 0
     raise MaterialExtractionError("Supported document formats are PDF, TXT, and Markdown.")
+
+
+def validate_chunk_references(proposal, sources):
+    by_material = {}
+    for key, material in sources.items():
+        by_material.setdefault(material, []).append(key)
+
+    for session in proposal.sessions:
+        cited = set()
+        for key in session.supporting_chunk_ids:
+            if key not in sources:
+                raise InvalidRoadmap("A session cites an unavailable material chunk.")
+            material = sources[key]
+            cited.add(material)
+            if material not in session.supporting_material_ids:
+                session.supporting_material_ids.append(material)
+        for material in session.supporting_material_ids:
+            if material in cited:
+                continue
+            options = by_material.get(material, [])
+            if len(options) != 1:
+                raise InvalidRoadmap("Choose a supporting chunk for each cited material.")
+            session.supporting_chunk_ids.append(options[0])
+            cited.add(material)
