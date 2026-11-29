@@ -51,3 +51,9 @@ From the repository root, run the backend and frontend suites with these command
 python -m pytest -q
 node --test frontend/tests/roadmap-layout.test.cjs frontend/tests/session-graph.test.cjs frontend/tests/workspace.test.cjs
 ```
+
+In the empty demo, Generate roadmap builds a local outline from the current course
+details and uploaded passages. This mode uses up to five passages per file and
+labels the result as an offline outline. The seeded walkthrough still uses its
+recorded Python plan. To generate a live AI proposal, configure the provider in
+the repository-root .env and use the persistent local server commands above.

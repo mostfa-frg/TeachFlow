@@ -8,7 +8,9 @@ async function apiRequest(path, options = {}) {
     throw new Error('The browser could not reach TeachFlow. Check that the local server is running, then retry.', {cause});
   }
   if (response.headers.get('X-TeachFlow-Demo') === 'recorded') {
-    apiEvents.dispatchEvent(new Event('recorded-demo'));
+    const event = new Event('recorded-demo');
+    event.offlineOutline = response.headers.get('X-TeachFlow-Roadmap') === 'offline-outline';
+    apiEvents.dispatchEvent(event);
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
@@ -57,7 +59,7 @@ function jsonRequest(path, method, value) {
 }
 
 function askInstructor(course,group,question,history=[]) {
-  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history});
+  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,conversation:true});
 }
 
 const courseApi = {

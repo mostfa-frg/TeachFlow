@@ -22,3 +22,10 @@
 .chat-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 @media(max-width:700px){.chat-layout{grid-template-columns:1fr}.chat-history{border-right:0;border-bottom:1px solid var(--border);max-height:130px}.chat-main{height:59vh}.chat-history h2{margin:7px}}
 .chat-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#chat-log{padding:clamp(14px,3vw,40px) max(18px,calc((100% - 740px)/2))}
+#chat-log .chat-response{padding:12px 0 18px;background:transparent;max-width:100%;line-height:1.6}
+.chat-main form{background:#f8f8f4;border:1px solid #cdd6cc;border-radius:16px;margin:6px clamp(10px,3vw,34px) 16px}
+.chat-main form label{position:absolute;clip-path:inset(50%)}
+.chat-main textarea{background:transparent;border:0;padding:8px;font-family:inherit;font-size:1rem}
+.chat-actions span{flex:1}.reply-body{white-space:pre-wrap;overflow-wrap:anywhere}.reply-body pre{padding:12px;overflow:auto;background:#edf1eb;white-space:pre;border-radius:8px}
+.chat-response summary{cursor:pointer;font-size:.85rem}
