@@ -59,3 +59,29 @@ def test_grounding_scope_and_untrusted_instructions(client, monkeypatch, tmp_pat
         ).status_code
         == 404
     )
+
+
+def test_general_chat_forwards_history_without_course(client, monkeypatch):
+    class General:
+        async def generate_structured(self, context, schema, instructions):
+            assert context["history"][0]["question"] == "Plan a lab"
+            return schema(answer="Ask the group to trace one iteration.")
+
+    monkeypatch.setattr(router, "roadmap_generator", General())
+    response = client.post("/api/v1/assistant", json={
+        "question": "How should I start?",
+        "history": [{"question": "Plan a lab", "answer": "Try a loop exercise."}],
+    })
+    response.raise_for_status()
+    assert response.json()["answer"] == "Ask the group to trace one iteration."
+
+
+def test_discard_only_draft_version(client, monkeypatch):
+    course, _, plan = setup_graph(client, monkeypatch)
+    path = "/api/v1/roadmaps/"
+    client.post(path + plan + "/approve").raise_for_status()
+    assert client.delete(path + plan).status_code == 409
+    draft = client.post(f"/api/v1/courses/{course}/roadmaps/draft-from-approved").json()
+    assert client.delete(path + draft["id"]).status_code == 204
+    assert client.get(path + draft["id"]).status_code == 404
+    assert client.get(path + plan).status_code == 200
