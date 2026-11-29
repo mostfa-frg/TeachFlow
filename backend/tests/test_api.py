@@ -693,3 +693,23 @@ def test_batched_roadmap_recovers_and_keeps_both_sources(byte_budget, reject_fir
     assert {c for s in plan.sessions for c in s.supporting_chunk_ids} == {"c0","c1"}
     assert len({s.id for s in plan.sessions}) == 6
     assert len(plan.dependencies) == 2
+
+
+@pytest.mark.parametrize("second_failure", [False, True])
+def test_roadmap_repairs_provider_json_failure_once(second_failure):
+    calls = []
+    class Provider(OpenAICompatibleRoadmapGenerator):
+        async def generate_structured(self, context, schema, instructions):
+            calls.append(context)
+            if len(calls) == 1 or second_failure:
+                httpx.Response(400, json={"error": {"code": "json_validate_failed"}},
+                               request=httpx.Request("POST","https://example.invalid")).raise_for_status()
+            return schema.model_validate(sample_proposal())
+
+    work = Provider(Settings()).generate({"chunks": [], "materials": []})
+    if second_failure:
+        with pytest.raises(httpx.HTTPStatusError):
+            asyncio.run(work)
+    else:
+        assert asyncio.run(work).topics
+    assert len(calls) == 2 and "validation_feedback" in calls[1]

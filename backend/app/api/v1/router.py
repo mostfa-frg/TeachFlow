@@ -50,6 +50,7 @@ from app.services import (
     extract_document,
     validate_roadmap,
     validate_chunk_references,
+    provider_bad_request,
 )
 
 logger = logging.getLogger("teachflow")
@@ -587,6 +588,16 @@ def generate_roadmap(
             413: "the roadmap request exceeds the provider size limit after automatic size handling. Your uploads are saved. Shorten the course description or learning goals, or lower ROADMAP_BATCH_BYTES and restart TeachFlow",
             429: "the provider rate limit or quota was reached. Keep your uploads and retry after the provider limit resets",
         }.get(upstream_status, "check the provider status and configuration")
+        if upstream_status == 400:
+            category = provider_bad_request(exc.response)
+            guidance = {
+                "invalid_json": "the model failed to produce valid roadmap JSON after a correction attempt. Retry generation or choose another JSON-capable model",
+                "model": "the provider rejected the configured model. Check LLM_MODEL against the models enabled for your account and restart TeachFlow",
+                "context": "the provider context window was exceeded. Shorten course goals or lower ROADMAP_BATCH_BYTES and restart TeachFlow",
+                "format": "this model or endpoint rejected JSON object mode. Select a JSON-capable model and verify LLM_API_STYLE",
+                "unknown": "the provider rejected the request without a recognized reason. Check the model and API style; your course and uploads are saved",
+            }[category]
+            logger.warning("Roadmap provider HTTP 400 category=%s", category)
         retry_after = exc.response.headers.get("Retry-After", "")
         if upstream_status == 429 and retry_after.isdigit() and len(retry_after) < 8:
             guidance += f" (retry after {retry_after} seconds)"

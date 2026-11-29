@@ -63,6 +63,7 @@ class OpenAICompatibleRoadmapGenerator:
         parts = []
         splits = 0
         waited_for_rate_limit = False
+        repairing_json = False
         while batches:
             passages = batches.popleft()
             sources = {c["id"]: c["material_id"] for c in passages}
@@ -71,9 +72,15 @@ class OpenAICompatibleRoadmapGenerator:
             request = dict(context, chunks=passages, materials=materials)
             if batches or parts or splits:
                 request["scope"] = "Plan only the lessons supported by this batch. Other sections are prepared separately."
+            if repairing_json:
+                request["validation_feedback"] = "The previous response failed JSON parsing. Return one compact, valid JSON object with short descriptions. Close every string, array and object."
             try:
                 part = await self.generate_structured(request, RoadmapProposal, system)
             except httpx.HTTPStatusError as error:
+                if error.response.status_code == 400 and provider_bad_request(error.response) == "invalid_json" and not repairing_json:
+                    repairing_json = True
+                    batches.appendleft(passages)
+                    continue
                 delay = error.response.headers.get("Retry-After", "")
                 if (error.response.status_code == 429 and not waited_for_rate_limit
                         and delay.isascii() and delay.isdigit() and len(delay) <= 2 and int(delay) <= 30):
@@ -81,7 +88,7 @@ class OpenAICompatibleRoadmapGenerator:
                     await asyncio.sleep(int(delay))
                     batches.appendleft(passages)
                     continue
-                halves = subdivide(passages) if error.response.status_code == 413 else None
+                halves = subdivide(passages) if (error.response.status_code == 413 or (error.response.status_code == 400 and provider_bad_request(error.response) == "context")) else None
                 if not halves or splits >= 16:
                     raise
                 splits += 1
@@ -90,6 +97,7 @@ class OpenAICompatibleRoadmapGenerator:
             validate_roadmap(part, material_ids)
             validate_chunk_references(part, sources)
             parts.append((passages, part))
+            repairing_json = False
         try:
             return combine(parts)
         except ValidationError as error:
@@ -252,3 +260,27 @@ def validate_chunk_references(proposal, sources):
                 raise InvalidRoadmap("Choose a supporting chunk for each cited material.")
             session.supporting_chunk_ids.append(options[0])
             cited.add(material)
+
+
+def provider_bad_request(response):
+    """Classify provider diagnostics without exposing prompts or failed generations."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return "unknown"
+    code = str(error.get("code", "")).lower()
+    message = str(error.get("message", "")).lower()
+    if code in {"json_validate_failed", "json_generation_failed"} or "failed to generate json" in message:
+        return "invalid_json"
+    if code in {"model_not_found", "model_decommissioned"}:
+        return "model"
+    if code in {"context_length_exceeded", "request_too_large"} or "maximum context length" in message:
+        return "context"
+    if ("response_format" in message or "json_object" in message) and any(
+        term in message for term in ("unsupported", "not supported", "does not support")
+    ):
+        return "format"
+    return "unknown"
