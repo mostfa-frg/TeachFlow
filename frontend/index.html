@@ -237,6 +237,7 @@
 .schedule-import{margin-top:20px;padding:18px;border:1px solid var(--border);border-radius:12px;background:#fafaf6}.schedule-import-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}.schedule-picker{position:relative;overflow:hidden;cursor:pointer}.schedule-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.schedule-picker:focus-within{outline:2px solid #537862}.schedule-import .groups{margin-bottom:14px}.group input[data-gfield=startTime]{font-variant-numeric:tabular-nums}
 .generation-status{display:flex;align-items:center;gap:16px}.generation-status p{margin:5px 0 0}.generation-spinner{flex:none;width:28px;height:28px;border:3px solid #d8e3db;border-top-color:#38654c;border-radius:50%;animation:generate-spin .85s linear infinite}@keyframes generate-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.generation-spinner{animation:none}}
 .chat-history input{width:100%;box-sizing:border-box}.mic{display:inline-flex;align-items:center;gap:5px}.sound-wave{display:none;height:18px;align-items:center;gap:2px}.mic[aria-pressed=true] .sound-wave{display:inline-flex}.sound-wave i{width:3px;height:14px;background:currentColor;border-radius:2px;animation:dictation-wave .65s ease-in-out infinite alternate}.sound-wave i:nth-child(2n){animation-delay:-.4s;height:10px}.sound-wave i:nth-child(3){animation-delay:-.2s}@keyframes dictation-wave{to{transform:scaleY(.3)}}@media(prefers-reduced-motion:reduce){.sound-wave i{animation:none}}
+.mic-consent{background:var(--paper,#fff);border:1px solid var(--line,#dcded5);border-radius:12px;margin:8px 0;padding:14px}.mic-consent p{margin:6px 0 12px}.chat-actions{flex-wrap:wrap}.chat-actions .select{max-width:min(100%,18rem);text-overflow:ellipsis}.chat-actions [role=status]{overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="/js/chat.css">
 </head>
@@ -245,7 +246,7 @@
 <script src="/js/motion.js"></script>
 <script src="/js/navigation.js"></script>
 <script src="/js/api.js"></script>
-<script src="/js/assistant.js?v=inline-rename-mic-1"></script>
+<script src="/js/assistant.js?v=continuous-mic-2"></script>
 <script src="/js/review.js"></script>
 <script src="/js/workspace.js"></script>
 <script src="/js/setup.js"></script>
