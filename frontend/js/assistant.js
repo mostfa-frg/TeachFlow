@@ -50,7 +50,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     ${turn.edit?`<details><summary>Proposed edit · ${escape(turn.edit.title)}</summary><p>Shared session for all groups</p><p>Current: ${escape(turn.edit.original)}</p><p>Proposed: ${escape(turn.edit.description)}</p><button class="btn" data-preview="${index}">Review in roadmap editor</button></details>`:''}
     ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escape(r.label)}<blockquote>${escape(r.text)}</blockquote></li>`).join('')}</ol></details>`:''}</article>`).join('') ||
     '<div class="chat-empty"><h2>What are you teaching?</h2><button type="button" class="btn" data-prompt>Suggest a coding exercise</button></div>'}
-    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><div class="chat-actions"><span role="status"></span><select data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
+    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><section class="mic-consent" data-consent hidden aria-label="Microphone setup"><strong>Dictate a message</strong><p>Your browser may send audio to its speech service. Review the transcript before sending.</p><button class="btn primary" type="button" data-enable>Start listening</button> <button class="btn" type="button" data-cancel>Cancel</button></section><div class="chat-actions"><span role="status"></span><select class="select" data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
     const form=root.querySelector('form'), field=form.elements.question, status=root.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
@@ -148,29 +148,82 @@ function renderReply(text,escape){
 function bindDictation(form,field,status,busy){
   const button=form.querySelector('[data-mic]');
   button.disabled=busy;
-  let recognition;
-  button.onclick=()=>{
-    if(recognition){recognition.stop();return;}
+  const panel=form.querySelector('[data-consent]');
+  let recognition, wanted=false, timer, observer, emptyEnds=0;
+
+  function listening(active){
+    button.setAttribute('aria-pressed',String(active));
+    button.title=active?'Stop dictation':'Start dictation';
+    button.setAttribute('aria-label',button.title);
+  }
+  function finish(message){
+    wanted=false;
+    clearTimeout(timer);
+    observer?.disconnect();
+    listening(false);
+    status.textContent=message;
+  }
+  function start(){
+    if(!wanted || !form.isConnected)return;
     const Speech=window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(!Speech){status.textContent='Press Windows + H in the message box to dictate on Windows.';field.focus();return;}
-    if(!sessionStorage.getItem('teachflow.mic')){
-      if(!confirm('Use browser dictation? Your browser may send microphone audio to its speech service. You can edit the transcript before sending.'))return;
-      sessionStorage.setItem('teachflow.mic','yes');
-    }
-    recognition=new Speech();recognition.lang=navigator.language;
-    recognition.onstart=()=>{button.setAttribute('aria-pressed','true');button.title='Stop dictation';button.setAttribute('aria-label',button.title);status.textContent='Listening…';};
-    const observer=new MutationObserver(()=>{if(!form.isConnected)recognition?.abort();});
-    observer.observe(document.body,{childList:true,subtree:true});
-    recognition.onresult=e=>{
+    const session=new Speech();
+    recognition=session;
+    session.lang=navigator.language;
+    session.continuous=true;
+    session.interimResults=true;
+    let heard=false;
+    session.onstart=()=>{if(wanted)status.textContent='Listening…';};
+    session.onresult=e=>{
       if(!form.isConnected)return;
-      for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){
-        field.value=(field.value+' '+e.results[i][0].transcript).trim().slice(0,field.maxLength);
+      let interim='';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const text=e.results[i][0].transcript;
+        if(text.trim())heard=true;
+        if(e.results[i].isFinal){
+          field.value=(field.value+' '+text).trim().slice(0,field.maxLength);
+          field.oninput();
+        }else interim+=text;
       }
-      field.oninput();field.focus();status.textContent='Review your transcript before sending.';
+      if(wanted)status.textContent=interim || 'Listening…';
     };
-    recognition.onerror=e=>{status.textContent='Dictation: '+e.error+'. You can type or use Windows + H.';};
-    const reset=()=>{observer.disconnect();recognition=null;button.setAttribute('aria-pressed','false');button.title='Start dictation';button.setAttribute('aria-label',button.title);if(status.textContent==='Listening…')status.textContent='';};
-    recognition.onend=reset;
-    try{recognition.start();}catch{reset();status.textContent='Microphone unavailable. You can type or use Windows + H.';}
+    session.onerror=e=>{
+      if(e.error!=='no-speech')finish('Dictation stopped ('+e.error+'). Check microphone access or type your message.');
+    };
+    session.onend=()=>{
+      recognition=null;
+      if(!wanted || !form.isConnected)return;
+      emptyEnds=heard?0:emptyEnds+1;
+      if(emptyEnds>=3){finish('No speech detected. Check your microphone and try again.');return;}
+      status.textContent='Reconnecting microphone…';
+      timer=setTimeout(start,250);
+    };
+    try{session.start();}catch{recognition=null;finish('Could not start the microphone. Check browser permissions and try again.');}
+  }
+  function begin(){
+    panel.hidden=true;
+    wanted=true;emptyEnds=0;listening(true);
+    status.textContent='Starting microphone…';
+    observer=new MutationObserver(()=>{
+      if(!form.isConnected){finish('');recognition?.abort();}
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+    start();
+  }
+  panel.querySelector('[data-enable]').onclick=()=>{
+    sessionStorage.setItem('teachflow.mic','yes');
+    button.focus();begin();
+  };
+  function closePanel(){panel.hidden=true;button.focus();}
+  panel.querySelector('[data-cancel]').onclick=closePanel;
+  panel.onkeydown=e=>{if(e.key==='Escape')closePanel();};
+  button.onclick=()=>{
+    if(wanted){finish('Review your transcript before sending.');recognition?.stop();return;}
+    if(recognition)return;
+    if(!(window.SpeechRecognition || window.webkitSpeechRecognition)){
+      status.textContent='Browser dictation is unavailable. On Windows, focus the message box and press Windows + H.';
+      field.focus();return;
+    }
+    if(sessionStorage.getItem('teachflow.mic'))begin();
+    else{panel.hidden=false;panel.querySelector('[data-enable]').focus();}
   };
 }

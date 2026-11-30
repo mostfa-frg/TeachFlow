@@ -95,16 +95,21 @@ def verify(url, course):
         title.press("Escape")
         expect(page.get_by_role("heading", name="Loops revision")).to_be_visible()
         page.evaluate("""() => {
-            sessionStorage.setItem('teachflow.mic', 'yes');
+            sessionStorage.removeItem('teachflow.mic');
             window.SpeechRecognition = class {
-                start() { this.onstart(); }
+                start() { window.testSpeech=this; this.onstart(); }
                 stop() { this.onend(); }
             };
         }""")
         mic = page.get_by_role("button", name="Start dictation")
         expect(mic.locator("svg")).to_be_visible()
         mic.click()
+        page.get_by_role("button", name="Cancel", exact=True).last.click()
+        mic.click()
+        page.get_by_role("button", name="Start listening").click()
         expect(page.locator(".sound-wave")).to_be_visible()
+        page.evaluate("window.firstSpeech=window.testSpeech; window.testSpeech.onend()")
+        page.wait_for_function("window.testSpeech !== window.firstSpeech && window.testSpeech.continuous")
         page.get_by_role("button", name="Stop dictation").click()
         expect(page.locator(".sound-wave")).to_be_hidden()
         action("roadmap").click()
