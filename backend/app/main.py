@@ -49,11 +49,6 @@ async def validation_error_handler(_request, exc: RequestValidationError) -> JSO
     )
 
 
-@app.get("/manus-routes.json", include_in_schema=False)
-async def route_manifest() -> JSONResponse:
-    return JSONResponse({"routes": [{"path": "/", "title": "Instructor dashboard"}, {"path": "/roadmap", "title": "Course roadmap"}]})
-
-
 @app.get("/", include_in_schema=False)
 async def prototype() -> FileResponse:
     return FileResponse(
@@ -83,3 +78,6 @@ app.include_router(router)
 app.include_router(workspace_router)
 app.include_router(review_router)
 app.include_router(assistant_router)
+
+from app.planning import router as planning_router
+app.include_router(planning_router)

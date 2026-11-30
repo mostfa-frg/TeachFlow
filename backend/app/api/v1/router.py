@@ -183,6 +183,21 @@ def create_group(
     return group
 
 
+@router.post("/api/v1/courses/{course_id}/progress-group", response_model=GroupOut)
+def ensure_progress_group(course_id: str, db: Session = Depends(get_db)) -> InstructorGroup:
+    """Provision a progress owner for an instructor who skipped group setup."""
+    if db.bind.dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+    if not db.get(Course, course_id, with_for_update=True):
+        raise HTTPException(404, "Course not found.")
+    groups = db.scalars(select(InstructorGroup).where(InstructorGroup.course_id == course_id)).all()
+    if len(groups) > 1:
+        raise HTTPException(409, "Refresh the roadmap and select the group whose progress you want to update.")
+    if groups:
+        return groups[0]
+    return create_group(course_id, GroupCreate(name="Course group"), db)
+
+
 @router.get(
     "/api/v1/courses/{course_id}/groups",
     response_model=list[GroupOut],
@@ -473,6 +488,7 @@ def generate_roadmap(
         if existing:
             return _roadmap_response(_get_roadmap(db, existing.id))
     index_legacy_exports(db,course_id,settings.data_dir / "materials")
+    full_evidence = getattr(generator, "full_evidence", False)
     material_records = list(
         db.scalars(
             select(Material).where(
@@ -481,16 +497,16 @@ def generate_roadmap(
                 Material.extracted_name.is_not(None),
             )
             .order_by(Material.created_at.desc())
-            .limit(MAX_CONTEXT_MATERIALS + 1)
+            .limit(None if full_evidence else MAX_CONTEXT_MATERIALS + 1)
         ).all()
     )
     material_context, chunk_context, context_warnings = [], [], []
     context_chars = 0
-    for material in material_records[:MAX_CONTEXT_MATERIALS]:
+    for material in material_records[:None if full_evidence else MAX_CONTEXT_MATERIALS]:
         remaining = min(MAX_EXTRACTED_CHARS, MAX_CONTEXT_CHARS-context_chars)
         has_text = False
         for chunk in material.chunks:
-            text = chunk.text[:remaining]
+            text = chunk.text if full_evidence else chunk.text[:remaining]
             if text:
                 chunk_context.append(dict(id=chunk.id, material_id=material.id, locator=chunk.locator, text=text))
                 has_text = True
@@ -571,7 +587,7 @@ def generate_roadmap(
             required_warnings.append(
                 "At least one material was only partially extracted; confirm omitted pages."
             )
-        if len(material_records) > MAX_CONTEXT_MATERIALS:
+        if not full_evidence and len(material_records) > MAX_CONTEXT_MATERIALS:
             required_warnings.append(
                 f"Only the {MAX_CONTEXT_MATERIALS} most recently processed materials were included."
             )
@@ -613,6 +629,8 @@ def generate_roadmap(
             502,
             f"AI provider returned HTTP {upstream_status}: {guidance}.",
         ) from exc
+    except httpx.ReadTimeout as exc:
+        raise HTTPException(504, "The provider timed out while returning the roadmap.") from exc
     except httpx.HTTPError as exc:
         logger.warning("Roadmap provider request failed: %s", type(exc).__name__)
         raise HTTPException(

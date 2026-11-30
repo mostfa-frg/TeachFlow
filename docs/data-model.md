@@ -10,3 +10,7 @@
 - **GroupSessionProgress** records a session state for one group, unique per group/session pair. It is separate from course roadmap approval and other groups' progress.
 
 Courses and their dependent records are deleted with cascade behavior. A draft proposal is stored separately and never overwrites an approved roadmap. Approval changes the new version to approved and the previous approved version to superseded.
+
+Material chunks retain source locations and text for roadmap citations. Sessions may link to multiple topics and to other sessions through typed edges. Reviews belong to a group and session and store objective findings and quoted transcript evidence.
+
+Planning jobs belong to courses. Each job retains its draft version ID, current stage and content-addressed source outlines. AI runs record each planning attempt, its provider, model, elapsed milliseconds, outcome and token total when supplied.

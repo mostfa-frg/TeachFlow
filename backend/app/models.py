@@ -321,3 +321,25 @@ class ApprovalEvent(Base):
     item: Mapped[str] = mapped_column(String(40))
     state: Mapped[str] = mapped_column(String(20))
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class PlanningJob(Base):
+    __tablename__ = "planning_jobs"
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    roadmap_id: Mapped[str | None] = mapped_column(String(36))
+    checkpoints: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AIRun(Base):
+    __tablename__ = "ai_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    job_id: Mapped[str] = mapped_column(ForeignKey("planning_jobs.id", ondelete="CASCADE"))
+    stage: Mapped[str] = mapped_column(String(100))
+    model: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(50))
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    outcome: Mapped[str] = mapped_column(Text)
+    tokens: Mapped[int | None] = mapped_column(Integer)
