@@ -104,7 +104,7 @@ function explainFailure(action, error) {
   if (error.status === 404 && error.method === 'PUT' && /^\/courses\/[^/]+$/.test(error.path)) {
     return action + '. This draft points to a course missing from the current database. Open the original database or copy your fields into a new course in a private window.';
   }
-  if (error.status === 502 && /^AI provider returned HTTP /.test(error.message)) return action + '. ' + error.message;
+  if (error.status === 502 && /^(AI provider returned HTTP |Roadmap proposal was rejected:)/.test(error.message)) return action + '. ' + error.message;
   const guidance = {
     404: 'Refresh to see which records are still available.',
     409: 'Check the current record before trying again.',

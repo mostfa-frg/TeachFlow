@@ -44,6 +44,7 @@ from app.schemas import (
 from app.services import (
     GeneratorNotConfigured,
     InvalidRoadmap,
+    BatchOutputError,
     MaterialExtractionError,
     OpenAICompatibleRoadmapGenerator,
     RoadmapGenerator,
@@ -535,6 +536,8 @@ def generate_roadmap(
                 validate_roadmap(candidate, known_material_ids)
                 validate_chunk_references(candidate, {c["id"]: c["material_id"] for c in chunk_context})
 
+            except BatchOutputError:
+                raise
             except InvalidRoadmap as exc:
                 if attempt == 1:
                     raise

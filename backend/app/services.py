@@ -24,6 +24,32 @@ class InvalidRoadmap(ValueError):
     pass
 
 
+class BatchOutputError(InvalidRoadmap):
+    """The provider response could not be used for this batch."""
+
+
+class TruncatedOutput(BatchOutputError):
+    pass
+
+
+def strict_roadmap_schema(node):
+    if isinstance(node, list):
+        return [strict_roadmap_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    # Groq enforces the shape. Pydantic still enforces bounds and graph rules.
+    unsupported = {"default", "minLength", "maxLength", "minimum", "maximum",
+                   "pattern", "minItems", "maxItems", "title"}
+    result = {key: strict_roadmap_schema(value) for key, value in node.items()
+              if key not in unsupported and key not in {"properties", "$defs"}}
+    for key in ("properties", "$defs"):
+        if key in node:
+            result[key] = {name: strict_roadmap_schema(value) for name, value in node[key].items()}
+    if "properties" in result:
+        result.update(required=list(result["properties"]), additionalProperties=False)
+    return result
+
+
 class MaterialExtractionError(ValueError):
     pass
 
@@ -64,6 +90,7 @@ class OpenAICompatibleRoadmapGenerator:
         splits = 0
         waited_for_rate_limit = False
         repairing_json = False
+        correction = None
         while batches:
             passages = batches.popleft()
             sources = {c["id"]: c["material_id"] for c in passages}
@@ -72,10 +99,26 @@ class OpenAICompatibleRoadmapGenerator:
             request = dict(context, chunks=passages, materials=materials)
             if batches or parts or splits:
                 request["scope"] = "Plan only the lessons supported by this batch. Other sections are prepared separately."
+            if correction:
+                request["validation_feedback"] = correction
             if repairing_json:
                 request["validation_feedback"] = "The previous response failed JSON parsing. Return one compact, valid JSON object with short descriptions. Close every string, array and object."
             try:
                 part = await self.generate_structured(request, RoadmapProposal, system)
+            except TruncatedOutput:
+                halves = subdivide(passages)
+                if not halves or splits >= 16:
+                    raise
+                splits += 1
+                correction = None
+                batches.extendleft(reversed(halves))
+                continue
+            except BatchOutputError as error:
+                if correction:
+                    raise
+                correction = str(error)
+                batches.appendleft(passages)
+                continue
             except httpx.HTTPStatusError as error:
                 if error.response.status_code == 400 and provider_bad_request(error.response) == "invalid_json" and not repairing_json:
                     repairing_json = True
@@ -96,6 +139,7 @@ class OpenAICompatibleRoadmapGenerator:
                 continue
             validate_roadmap(part, material_ids)
             validate_chunk_references(part, sources)
+            correction = None
             parts.append((passages, part))
             repairing_json = False
         try:
@@ -133,6 +177,14 @@ class OpenAICompatibleRoadmapGenerator:
             raise GeneratorNotConfigured(
                 "LLM_API_STYLE must be 'responses' or 'chat_completions'."
             )
+        if (schema is RoadmapProposal and endpoint == "chat/completions"
+                and httpx.URL(self.config.llm_base_url).host == "api.groq.com"
+                and self.config.llm_model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}):
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "roadmap", "strict": True,
+                                "schema": strict_roadmap_schema(schema.model_json_schema())},
+            }
         async with httpx.AsyncClient(timeout=self.config.llm_timeout_seconds) as client:
             response = await client.post(
                 f"{self.config.llm_base_url}/{endpoint}",
@@ -153,10 +205,25 @@ class OpenAICompatibleRoadmapGenerator:
                         if part.get("type") == "output_text"
                     )
             else:
-                content = response.json()["choices"][0]["message"]["content"]
+                choice = response.json()["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    raise TruncatedOutput("The provider reached its output limit before finishing the proposal.")
+                content = choice["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise BatchOutputError("The provider returned no proposal text.")
             proposal = schema.model_validate_json(content)
+        except BatchOutputError:
+            raise
+        except ValidationError as exc:
+            details = []
+            for issue in exc.errors(include_input=False, include_url=False)[:4]:
+                if issue["type"] == "json_invalid":
+                    raise BatchOutputError("The provider returned incomplete or malformed JSON.") from exc
+                path = ".".join(map(str, issue["loc"])) or "proposal"
+                details.append(f"{path}: {issue['msg']}")
+            raise BatchOutputError("Correct these proposal fields: " + "; ".join(details)) from exc
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise InvalidRoadmap("The model response did not match the roadmap schema.") from exc
+            raise BatchOutputError("The provider response was missing a readable completion.") from exc
         return proposal
 
 
