@@ -84,6 +84,29 @@ def verify(url, course):
         ).to_be_visible()
         page.get_by_role("button", name="Ask", exact=True).click()
         expect(page.locator('[role="log"]')).to_contain_text("loops.txt")
+        rename = page.get_by_role("button", name="Rename chat")
+        title = page.get_by_role("textbox", name="Conversation name")
+        rename.click()
+        title.fill("Loops revision")
+        title.press("Enter")
+        expect(page.get_by_role("heading", name="Loops revision")).to_be_visible()
+        rename.click()
+        title.fill("Cancelled edit")
+        title.press("Escape")
+        expect(page.get_by_role("heading", name="Loops revision")).to_be_visible()
+        page.evaluate("""() => {
+            sessionStorage.setItem('teachflow.mic', 'yes');
+            window.SpeechRecognition = class {
+                start() { this.onstart(); }
+                stop() { this.onend(); }
+            };
+        }""")
+        mic = page.get_by_role("button", name="Start dictation")
+        expect(mic.locator("svg")).to_be_visible()
+        mic.click()
+        expect(page.locator(".sound-wave")).to_be_visible()
+        page.get_by_role("button", name="Stop dictation").click()
+        expect(page.locator(".sound-wave")).to_be_hidden()
         action("roadmap").click()
         page.locator("[data-action=select-node][data-id=functions]").click()
         action("open-session-review").click()

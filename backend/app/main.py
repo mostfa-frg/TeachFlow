@@ -57,7 +57,8 @@ async def route_manifest() -> JSONResponse:
 @app.get("/", include_in_schema=False)
 async def prototype() -> FileResponse:
     return FileResponse(
-        Path(__file__).resolve().parents[2] / "frontend" / "index.html"
+        Path(__file__).resolve().parents[2] / "frontend" / "index.html",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -69,7 +70,14 @@ async def teachflow_logo() -> FileResponse:
     )
 
 
-app.mount("/js", StaticFiles(directory=Path(__file__).resolve().parents[2] / "frontend/js"), name="js")
+class WorkspaceScripts(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/js", WorkspaceScripts(directory=Path(__file__).resolve().parents[2] / "frontend/js"), name="js")
 app.include_router(router)
 
 app.include_router(workspace_router)
