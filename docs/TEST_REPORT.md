@@ -79,3 +79,24 @@ The suite uses SQLite and synthetic/mock AI results. It covers persistence, uplo
 On the merged baseline with the Git workflow amendment, the existing offline suite passed: python -m pytest -q produced 29 passed and one upstream Starlette TestClient deprecation warning in 3.22 s. Phase 01 changes are documentation only. Catalogue validation checked 13 requirement/story/acceptance mappings, case anchors, six nonfunctional requirements, six business rules and local document links. Git diff whitespace validation passed. No configured project lint runner. Product acceptance cases and pilot targets await implementation and evaluation.
 
 For current suite totals and migration drift, install requirements-dev.txt and run python scripts/verify.py. Historical counts above describe earlier revisions. For live planning evaluation, use python scripts/evaluate_courses.py --output evaluation.jsonl against the local live server. Review each draft and record instructor_sessions_edited manually.
+
+## Tracker, Scout and transcript imports · 30 November 2026
+
+| Command from repository root | Observed result |
+| --- | --- |
+| `python scripts/verify.py` | `77 passed, 1 warning` from pytest and `22` passing Node tests. A fresh SQLite DB applied `0009_course_updates`. Alembic reported `No new upgrade operations detected.` |
+| `TEACHFLOW_CHROMIUM=/tmp/chromium python scripts/demo_walkthrough.py --port 0 --browser` | Existing HTTP and Chromium walkthrough passed. The 320 px course update check passed keyboard activation, loading, retry, partial results, escaped source text and the finding decision in Approvals. |
+
+New backend regressions use HTTPX MockTransport for public reads. They cover
+source scoping, token isolation, rate limits, timeouts, redirects, malformed
+responses, version changes, Scout scoring and deduplication, and the roadmap
+and progress isolation of approval decisions. Transcript tests verify the
+original VTT/SRT text and offsets, invalid exports, stable file detection,
+restart deduplication, session scoping and local follow-up drafts. Browser
+checks use recorded data and local routes. Live public-source coverage and
+live-provider quality are unverified.
+
+Automatic discovery passed the full offline verification (79 backend tests, 22 frontend
+tests, fresh SQLite migration and schema comparison). A Chromium smoke test saved .NET
+in the dashboard, created a standalone group and observed the widget populate from a
+mock GitHub response while the real background worker ran. Live GitHub was not tested.

@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.graph import HARD_EDGES
+from app.updates import view as finding_view
 from app.ingestion import DAYS
 from app.models import (
+    UpdateFinding,
     Benchmark,
     Course,
     FollowUp,
@@ -173,4 +175,6 @@ def approvals(course_id: str, db: Session = Depends(get_db)):
                     kind="package", id=package.id, title="Follow-up: " + review.filename
                 )
             )
+    for row in db.scalars(select(UpdateFinding).filter_by(course_id=course_id, state="pending")):
+        result.append(dict(finding_view(row), kind="update", tool=row.kind))
     return result

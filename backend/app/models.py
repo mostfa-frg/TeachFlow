@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Float,
     Index,
     Integer,
     String,
@@ -45,6 +46,8 @@ class Course(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     learner_level: Mapped[str | None] = mapped_column(String(30))
     learning_goals: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+
+    focus_topics: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
 
     groups: Mapped[list["InstructorGroup"]] = relationship(
         back_populates="course", cascade="all, delete-orphan"
@@ -294,6 +297,8 @@ class Benchmark(Base):
 
 class SessionReview(TimestampMixin, Base):
     __tablename__ = "session_reviews"
+    __table_args__ = (Index("uq_review_import", "import_key", unique=True),)
+    import_key: Mapped[str | None] = mapped_column(String(64))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     group_id: Mapped[str] = mapped_column(ForeignKey("instructor_groups.id", ondelete="CASCADE"))
     session_id: Mapped[str] = mapped_column(ForeignKey("teaching_sessions.id", ondelete="CASCADE"))
@@ -343,3 +348,29 @@ class AIRun(Base):
     latency_ms: Mapped[int] = mapped_column(Integer)
     outcome: Mapped[str] = mapped_column(Text)
     tokens: Mapped[int | None] = mapped_column(Integer)
+
+
+class UpdateFinding(Base):
+    __tablename__ = "update_findings"
+    __table_args__ = (UniqueConstraint("course_id", "fingerprint"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(255))
+    evidence: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[str] = mapped_column(String(40))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+
+
+class DiscoveryEvent(Base):
+    __tablename__ = "discovery_events"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    session_terms: Mapped[list[str]] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(16), default="queued")
+    available_at: Mapped[float] = mapped_column(Float)
+    message: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(default=0)

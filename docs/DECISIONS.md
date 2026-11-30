@@ -64,3 +64,30 @@ describe the link. An empty explicit link list is meaningful. Older proposals wi
 a link list inherit within-topic sequence and last-to-first topic prerequisites.
 Historical data cannot reconstruct links lost before this change. Keep topic_dependencies
 for older clients. A later removal would require a separate owner decision.
+
+## D2 · Public course technology monitoring
+
+**Status: Awaiting owner approval.** Enable with `COURSE_UPDATES_ENABLED=true`
+after approval. Course update checks run when the instructor requests them.
+
+Tracker and Scout may use only free public sources from the PyPI JSON API, npm
+registry, GitHub REST releases/repos/search and RSS/Atom feeds. No paid provider
+or general web search is in scope. TeachFlow matches a fixed vocabulary locally.
+Only public technology names and predefined topic queries leave the machine.
+Course text, transcripts, chat and instructor or group details stay outside
+these requests. An optional `GITHUB_TOKEN` goes only to the GitHub REST host.
+
+Responses are untrusted data. Fixed parsers extract current-run evidence with
+the fetched URL and UTC date. Failures return a source warning alongside
+available results. Tools may read records and write proposals only to
+`update_findings`. An instructor's finding decision records acceptance or
+dismissal there. An instructor uses the regular draft and approval workflow
+for any roadmap change.
+
+## Instructor-selected topic discovery
+
+The owner approved automatic resource scouting on group creation and first session availability.
+Interests are course-scoped and explicitly labeled as public GitHub search terms. A setup group
+waits for the first approved roadmap so its creation and first session generate a single
+course-level search. A standalone group triggers its own search. The private session title
+is matched locally to public terms. Existing manual tracker settings still apply separately.

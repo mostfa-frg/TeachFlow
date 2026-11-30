@@ -19,11 +19,14 @@ function mountReview(root, route, escape, reportFailure, changed) {
       status.append(retry);
     } finally { body.inert = false; }
   }
-  const modeLabel = mode => mode==='manual' ? 'Manual drafting · AI unavailable' : 'AI-generated proposal';
+  const modeLabel = mode => mode==='manual' ? 'Manual review draft' : 'AI-generated proposal';
   async function list() {
     const rows = await reviewApi.list(route.group,route.session);
-    body.innerHTML = `<h2>Session transcripts</h2><label>Synthetic transcript (TXT or MD, up to 100 KB)
-      <input id="transcript-file" type="file" accept=".txt,.md"></label><button type="button" class="btn" id="upload-transcript">Review transcript</button>
+    body.innerHTML = `<h2>Session transcripts</h2><label>Synthetic transcript (TXT, MD, VTT or SRT, up to 100 KB)
+      <input id="transcript-file" type="file" accept=".txt,.md,.vtt,.srt"></label><button type="button" class="btn" id="upload-transcript">Review transcript</button>
+      <details class="update-finding"><summary>Import automatically from a local folder</summary>
+      <p>With the transcript inbox enabled, save an export in the inbox subfolder below. New files appear here as manual review drafts.</p>
+      <p><code>${escape(route.group)}/${escape(route.session)}/</code></p></details>
       ${rows.map(r=>`<p><button class="btn" data-review="${escape(r.id)}">${escape(r.filename)} · ${escape(r.state)}</button></p>`).join('')||'<p>No transcript reviews yet.</p>'}`;
     body.querySelector('#upload-transcript').onclick = () => perform('Could not review the transcript', async()=>{
       const file = body.querySelector('input').files[0];
@@ -32,6 +35,11 @@ function mountReview(root, route, escape, reportFailure, changed) {
       await changed();
     });
     body.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>perform('Could not open the transcript review', async()=>showReview(await reviewApi.read(b.dataset.review))));
+  }
+
+  function evidencePosition(quote, cues = []) {
+    const match = cues.find(cue => cue.start <= quote.start && quote.start < cue.end);
+    return match ? match.start_time + ' · ' : '';
   }
 
   function showReview(record) {
@@ -43,7 +51,7 @@ function mountReview(root, route, escape, reportFailure, changed) {
       ${review.findings.map(f=>`<fieldset class="group" data-index="${f.objective_index}" ${locked?'disabled':''}><legend>${escape(review.objectives[f.objective_index])}</legend>
       <label>Coverage<select name="status">${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
       <label>Confidence (0–1)<input name="confidence" type="number" step="0.01" min="0" max="1" value="${f.confidence}"></label>
-      <div>${f.evidence.length?f.evidence.map(e=>`<blockquote>${escape(e.snippet)} <small>(chars ${e.start}–${e.end})</small></blockquote>`).join(''):'No evidence found.'}</div>
+      <div>${f.evidence.length?f.evidence.map(e=>`<blockquote>${escape(e.snippet)} <small>(${escape(evidencePosition(e,review.cues))}chars ${e.start}–${e.end})</small></blockquote>`).join(''):'No evidence found.'}</div>
       ${locked?'':`<label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
       ${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save findings</button> <button class="btn primary" id="approve-review">Approve findings</button>'}`;
     if(root.isConnected)restoreFields(body,mountedPage);
