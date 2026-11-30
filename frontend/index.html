@@ -247,6 +247,7 @@
 <script src="/js/navigation.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/assistant.js?v=continuous-mic-2"></script>
+<script src="/js/updates.js"></script>
 <script src="/js/review.js"></script>
 <script src="/js/workspace.js"></script>
 <script src="/js/setup.js"></script>
@@ -556,6 +557,7 @@ function zoom(factor=1,fit=false,restore=false){ const el=document.getElementByI
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;if(b.dataset.action==='resume-draft'){openDraft()}if(b.dataset.action==='sample'){state.demoMode=true;state.courses=[...state.courses.filter(c=>c.apiCourseId),JSON.parse(JSON.stringify(demo))];state.selectedCourse=demo.id;state.selectedGroup=demo.groups[0].id;state.screen='roadmap';state.showDetail=true;state.selectedNode=demo.topics[2].id;persist();render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const card=document.querySelector('.roadmap-card.is-fullscreen');if(card){card.classList.remove('is-fullscreen');const button=card.querySelector('[data-action="fullscreen"]');if(button){button.textContent='⛶';button.title='Full screen roadmap';button.setAttribute('aria-label','Full screen roadmap')}}}});
+bindUpdateQueue(selectedCourse, () => {if(state.screen==='approvals')render();});
 render();
 loadBackendCourses();
 })();

@@ -12,12 +12,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.api.v1.router import router
 from app.assistant import router as assistant_router
 from app.review import router as review_router
+from app.transcript_inbox import lifespan
 from app.workspace import router as workspace_router
 from app.core.logging import configure_logging
 
 configure_logging()
 logger = logging.getLogger("teachflow")
 app = FastAPI(
+    lifespan=lifespan,
     title="TeachFlow API",
     description=(
         "Instructor-only course planning API. AI-generated plans remain proposals "
@@ -81,3 +83,6 @@ app.include_router(assistant_router)
 
 from app.planning import router as planning_router
 app.include_router(planning_router)
+
+from app.updates import router as updates_router
+app.include_router(updates_router)

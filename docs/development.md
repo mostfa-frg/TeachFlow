@@ -74,3 +74,54 @@ python scripts/demo_walkthrough.py --browser
 ```
 
 On 24 November 2026 these commands passed 54 backend tests, 20 frontend tests and the full HTTP/browser walkthrough on port 8000. The independent graph refresh check and migration commands are in the [test report](TEST_REPORT.md). Live AI output quality remains unverified.
+
+## Tracker, Scout and the local transcript inbox
+
+Apply migration `0009_course_updates` with `python -m alembic upgrade head`
+from `backend/`. The root `.env.example` already uses its canonical name.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `COURSE_UPDATES_ENABLED` | Defaults to false. Set to true and restart after the owner approves D2 to allow public source checks. |
+| `GITHUB_TOKEN` | Optional token for authenticated reads of public GitHub REST data. Keep it in the root `.env`. |
+| `TRANSCRIPT_WATCH_DIR` | Optional path to an existing local folder. An empty value disables polling. Use an absolute path, especially on Windows. |
+
+For the following update routes, the base is `/api/v1/courses/{course_id}`.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /updates/run` | Body `{"mode":"tracker"}` or `{"mode":"scout"}`. Returns current-run `findings`, source `warnings` and a count of newly `created` proposals. |
+| `GET /updates` | Lists saved findings and decisions for this course. |
+| `PUT /updates/{finding_id}` | Body `{"state":"accepted"}` or `{"state":"dismissed"}`. Repeating the same decision is idempotent. A conflicting decision returns 409. |
+| `GET /approvals`, `GET /history` | Includes pending findings and recorded decisions respectively, with their evidence and source dates. |
+| `POST /assistant` | Course update questions such as “What's new?” use Tracker, and “Discover open-source tools” uses Scout. Both paths bypass the chat model for updates. |
+
+Tracker recognizes technologies in a fixed catalog from local material text and
+approved topic titles. It reports observed versions or tags, npm deprecation
+notices where exposed by the queried version, PyPI inactive classifications and
+matching excerpts from GitHub release notes. Repeated evidence deduplicates, and
+new versions or changed notices can generate fresh proposals. Availability and
+compatibility coverage depend on what a source publishes.
+
+Scout queries matching GitHub topics for repositories created within the
+previous year. It filters for recognized open-source licenses and rates results
+using repository metadata. The score is one point each for an eligible license,
+a wiki enabled and a tutorial/examples/education topic. It is a quick teaching
+triage signal. Inspect documentation and run examples before adopting a tool.
+Public calls use fixed endpoints, bounded reads and no redirects.
+
+The transcript review upload endpoint accepts UTF-8 TXT, MD, VTT and SRT up to
+100 KB. VTT and SRT preserve the original body and expose cue ranges and
+timestamps in review detail. Uploaded subtitles and their follow-up drafts stay
+local. The existing TXT and MD upload behavior uses the configured review
+provider when available.
+
+For automatic imports, open **Session transcripts** on an approved session.
+Expand **Import automatically from a local folder** to find its
+`<group-id>/<session-id>/` path. Create those subfolders under
+`TRANSCRIPT_WATCH_DIR` and save a supported export there. The server checks
+every three seconds and imports stable copies into Approvals as manual review
+drafts. Original files stay in place. Each group's session deduplicates unchanged
+content across restarts. Use the new session folder if the approved roadmap is
+replaced. Folder imports and their follow-up drafts stay local. Check the local
+server log for export errors or invalid session folders.

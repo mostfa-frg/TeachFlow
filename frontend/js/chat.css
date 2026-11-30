@@ -29,3 +29,37 @@
 .chat-main textarea{background:transparent;border:0;padding:8px;font-family:inherit;font-size:1rem}
 .chat-actions span{flex:1}.reply-body{white-space:pre-wrap;overflow-wrap:anywhere}.reply-body pre{padding:12px;overflow:auto;background:#edf1eb;white-space:pre;border-radius:8px}
 .chat-response summary{cursor:pointer;font-size:.85rem}
+
+.update-tools { display:flex; flex-wrap:wrap; gap:.35rem; margin:.5rem 0; }
+.update-finding, .chat-response details { min-width:0; overflow-wrap:anywhere; }
+
+.course-update-tools { padding:.75rem 1rem; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.course-update-tools summary { cursor:pointer; font-weight:650; }
+.course-update-tools li p { margin:.25rem 0; }
+.course-update-tools [data-update-results] { max-height:40vh; overflow:auto; }
+@media(max-width:420px) {
+  .chat-header, .chat-actions { flex-wrap:wrap; }
+  .chat-header h1 { overflow-wrap:anywhere; }
+}
+
+@media(max-width:900px) and (min-width:651px) {
+  .nav button span:not(.nav-count) {
+    display:block;
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+}
+@media(max-width:650px) {
+  .app .sidebar { display:block; padding:.5rem; border-right:0; border-bottom:1px solid var(--border); }
+  .sidebar .brand { display:none; }
+  .sidebar .nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.25rem; }
+  .sidebar .nav button { padding:.35rem .2rem; min-height:44px; gap:.25rem; font-size:.75rem; }
+  .sidebar .nav button span:last-child { display:inline-grid; }
+  .nav .nav-icon { width:15px; height:15px; }
+  .sidebar .nav-count { margin-left:0; }
+  .topbar { flex-wrap:wrap; gap:.4rem; }
+  .topbar .top-left { min-width:0; flex-wrap:wrap; }
+}

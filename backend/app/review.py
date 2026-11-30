@@ -17,8 +17,10 @@ from app.models import (
     FollowUp,
     InstructorGroup,
     SessionReview,
+    UpdateFinding,
     TeachingSession,
 )
+from app.subtitles import SUBTITLE_FORMATS, cues, decode_transcript
 from app.services import GeneratorNotConfigured, InvalidRoadmap
 from app.workspace import group_session
 
@@ -104,6 +106,7 @@ def review_json(row, db):
         objectives=objectives(session),
         filename=row.filename,
         transcript=row.transcript,
+        cues=cues(row.transcript) if Path(row.filename).suffix.lower() in SUBTITLE_FORMATS else [],
         mode=row.mode,
         findings=row.findings,
         state=row.state,
@@ -146,24 +149,23 @@ async def upload_review(
     generator=Depends(get_roadmap_generator),
 ):
     _, session = group_session(db, group_id, session_id)
-    if Path(file.filename or "").suffix.lower() not in {".txt", ".md"}:
-        raise HTTPException(415, "Choose a synthetic TXT or Markdown transcript.")
-    data = await file.read(100_001)
-    if len(data) > 100_000:
-        raise HTTPException(413, "Transcript exceeds 100 KB.")
-    try:
-        transcript = data.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(422, "Use UTF-8 transcript text.") from exc
-    if not transcript.strip():
-        raise HTTPException(422, "The transcript is empty.")
+    filename = Path(file.filename or "").name
+    transcript = decode_transcript(filename, await file.read(100_001))
     goals = objectives(session)
-    generated = await structured(
-        generator,
-        dict(objectives=goals, transcript=transcript),
-        Coverage,
-        "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
-    )
+    generated = None
+    if Path(filename).suffix.lower() not in SUBTITLE_FORMATS:
+        generated = await structured(
+            generator,
+            dict(objectives=goals, transcript=transcript),
+            Coverage,
+            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
+        )
+    row = save_transcript(db, group_id, session, filename, transcript, generated)
+    return review_json(row, db)
+
+
+def save_transcript(db, group_id, session, filename, transcript, generated=None, import_key=None):
+    goals = objectives(session)
     if generated:
         for finding in generated.findings:
             located = []
@@ -187,8 +189,9 @@ async def upload_review(
         raise HTTPException(502, str(exc)) from exc
     row = SessionReview(
         group_id=group_id,
-        session_id=session_id,
-        filename=Path(file.filename).name[:255],
+        session_id=session.id,
+        import_key=import_key,
+        filename=filename[:255],
         transcript=transcript,
         findings=findings,
         mode="ai" if generated else "manual",
@@ -197,7 +200,7 @@ async def upload_review(
     db.flush()
     log_change(db, row, row.id, "review", "draft")
     db.commit()
-    return review_json(row, db)
+    return row
 
 
 @router.get("/reviews/{key}")
@@ -243,15 +246,17 @@ async def create_package(
     existing = db.scalar(select(FollowUp).filter_by(review_id=key))
     if existing:
         return package_json(existing)
-    session = db.get(TeachingSession, row.session_id)
-    generated = await structured(
-        generator,
-        dict(
-            session=session.title, objectives=objectives(session), findings=row.findings
-        ),
-        PackageDraft,
-        "Draft four instructor-editable items using the approved evidence. Do not claim unobserved topics were covered.",
-    )
+    generated = None
+    if not row.import_key and Path(row.filename).suffix.lower() not in SUBTITLE_FORMATS:
+        session = db.get(TeachingSession, row.session_id)
+        generated = await structured(
+            generator,
+            dict(
+                session=session.title, objectives=objectives(session), findings=row.findings
+            ),
+            PackageDraft,
+            "Draft four instructor-editable items using the approved evidence. Do not claim unobserved topics were covered.",
+        )
     values = (
         generated.model_dump()
         if generated
@@ -322,7 +327,14 @@ def history(course_id: str, db: Session = Depends(get_db)):
         .filter_by(course_id=course_id)
         .order_by(ApprovalEvent.timestamp)
     )
-    return [
+    events = [
         dict(id=r.entity_id, item=r.item, state=r.state, timestamp=r.timestamp)
         for r in rows
     ]
+    for row in db.scalars(select(UpdateFinding).where(
+        UpdateFinding.course_id == course_id, UpdateFinding.decided_at.is_not(None)
+    )):
+        events.append(dict(id=row.id, item="Update: " + row.title, state=row.state,
+                           timestamp=row.decided_at, evidence=row.evidence, source_url=row.source_url,
+                           fetched_at=row.fetched_at))
+    return sorted(events, key=lambda event: event["timestamp"].isoformat())

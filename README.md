@@ -57,3 +57,18 @@ details and uploaded passages. This mode uses up to five passages per file and
 labels the result as an offline outline. The seeded walkthrough still uses its
 recorded Python plan. To generate a live AI proposal, configure the provider in
 the repository-root .env and use the persistent local server commands above.
+
+## Course updates and transcript imports
+
+Open **AI Assistant → Course technology updates** with a course selected. **Track
+releases** checks supported technologies for versions, deprecations and breaking
+changes. **Scout teaching tools** finds recent open-source repositories and
+shows a teaching score based on their metadata. Each finding includes a source
+and fetch date. Accept or dismiss findings in **Approvals**. Roadmap edits follow
+the separate roadmap approval workflow. Public checks default to off while
+[D2 awaits owner approval](docs/DECISIONS.md#d2--public-course-technology-monitoring).
+
+In an approved session, **Session transcripts** accepts TXT, MD, VTT and SRT.
+Subtitle exports retain timestamps. Set `TRANSCRIPT_WATCH_DIR` to import
+exports automatically as local review drafts. The session screen shows the
+required subfolder. See [setup and API details](docs/development.md#tracker-scout-and-the-local-transcript-inbox).

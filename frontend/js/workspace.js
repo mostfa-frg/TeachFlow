@@ -24,7 +24,7 @@ function workspaceView(screen, course, group, escape, loadStatus = 'ready') {
     rows = (course?.materials || []).map(m=>`<article class="group" data-key="${escape(m.id)}"><h3>${escape(m.name)}</h3><p>${escape(m.status)} · ${escape(m.errorMessage || '')}</p>
       <ul>${(m.chunks||[]).map(c=>`<li>${escape(c.locator)}</li>`).join('')}</ul></article>`);
   } else if (screen === 'approvals') {
-    rows = (course?.approvals || []).map(item=>`<button class="btn" data-action="review-pending" data-kind="${escape(item.kind)}" data-id="${escape(item.id)}">Review ${escape(item.title)}</button>`);
+    rows = (course?.approvals || []).map(item=>item.kind==='update' ? updateCard(item,course.apiCourseId,escape) : `<button class="btn" data-action="review-pending" data-kind="${escape(item.kind)}" data-id="${escape(item.id)}">Review ${escape(item.title)}</button>`);
   } else if (screen === 'roadmap-list') {
     rows = (course?.topics || []).map((s,i)=>`<article class="group" data-key="${escape(s.id)}"><button class="btn" data-action="open-session" data-id="${escape(s.id)}">${i+1}. ${escape(s.title)}</button>
     <p>${escape(s.description)}</p><ul>${(course.edges||[]).filter(e=>e[1]===s.id).map(e=>`<li>${escape(e[2]||'prerequisite')} from ${escape(course.topics.find(t=>t.id===e[0])?.title || e[0])}</li>`).join('')}</ul></article>`);
@@ -35,7 +35,7 @@ function workspaceView(screen, course, group, escape, loadStatus = 'ready') {
   }
   return `<section><h1>${titles[screen]}</h1><p>${escape(course?.name || 'Choose a course')}${group ? ' · '+escape(group.name) : ''}</p>
     ${screen==='roadmap-progress'?remindersView(facts,escape):''}<div class="groups">${rows.join('')||'<p>No records to show.</p>'}</div>
-    ${screen==='approvals'?`<h2>Approval history</h2><ul>${(course?.history||[]).map(e=>`<li>${escape(e.timestamp)} · ${escape(e.item)} · ${escape(e.state)}</li>`).join('')||'<li>No changes yet.</li>'}</ul>`:''}</section>`;
+    ${screen==='approvals'?`<h2>Approval history</h2><ul>${(course?.history||[]).map(e=>`<li>${escape(e.timestamp)} · ${escape(e.item)} · ${escape(e.state)}${e.source_url ? `<details><summary>Evidence</summary><p>${escape(e.evidence)}</p>${sourceLink(e.source_url,escape)} · Fetched ${escape(e.fetched_at)}</details>` : ''}</li>`).join('')||'<li>No changes yet.</li>'}</ul>`:''}</section>`;
 }
 
 function showFixtureBanner(event) {

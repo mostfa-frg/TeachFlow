@@ -165,6 +165,8 @@ def run(port, serve, empty=False, browser_check=False):
             TEACHFLOW_OUTLINE="1" if empty else "0",
             DATABASE_URL="sqlite:///" + Path(temp, "demo.db").as_posix(),
             LLM_API_KEY="",
+            COURSE_UPDATES_ENABLED="false",
+            TRANSCRIPT_WATCH_DIR="",
             PYTHONPATH=os.pathsep.join([str(ROOT / "backend"), str(ROOT / "scripts")]),
         )
         subprocess.run(
