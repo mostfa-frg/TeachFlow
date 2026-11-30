@@ -245,6 +245,27 @@ def verify(url, course):
         from navigation_browser import verify_navigation
 
         verify_navigation(browser, url)
+        page.set_viewport_size({"width": 1440, "height": 920})
+        target = page.locator("#course-select").input_value()
+        base = f"{url}/api/v1/courses/{target}"
+        for row in page.request.get(base + "/groups").json():
+            assert page.request.delete(base + "/groups/" + row["id"]).ok
+        page.reload()
+        action("roadmap").click()
+        page.locator("[data-action=select-node][data-id=practice]").first.click()
+        goal = page.locator('[data-action="toggle-goal"]').first
+        expect(goal).to_have_attribute("aria-pressed", "false")
+        with page.expect_response(lambda r: r.request.method=="PUT" and r.url.endswith("/progress")) as saved:
+            goal.click()
+        assert saved.value.ok
+        expect(goal).to_have_attribute("aria-pressed", "true")
+        page.reload()
+        action("roadmap").click()
+        page.locator("[data-action=select-node][data-id=practice]").first.click()
+        expect(goal).to_have_attribute("aria-pressed", "true")
+        goal.click()
+        expect(goal).to_have_attribute("aria-pressed", "false")
+        assert len(page.request.get(base + "/groups").json()) == 1
         browser.close()
         print(
             "PASS · Chromium setup, regeneration, toast typing, keyboard list, mobile list, reviews, approvals, assistant retry and citations"

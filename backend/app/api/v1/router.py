@@ -183,6 +183,21 @@ def create_group(
     return group
 
 
+@router.post("/api/v1/courses/{course_id}/progress-group", response_model=GroupOut)
+def ensure_progress_group(course_id: str, db: Session = Depends(get_db)) -> InstructorGroup:
+    """Provision a progress owner for an instructor who skipped group setup."""
+    if db.bind.dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+    if not db.get(Course, course_id, with_for_update=True):
+        raise HTTPException(404, "Course not found.")
+    groups = db.scalars(select(InstructorGroup).where(InstructorGroup.course_id == course_id)).all()
+    if len(groups) > 1:
+        raise HTTPException(409, "Refresh the roadmap and select the group whose progress you want to update.")
+    if groups:
+        return groups[0]
+    return create_group(course_id, GroupCreate(name="Course group"), db)
+
+
 @router.get(
     "/api/v1/courses/{course_id}/groups",
     response_model=list[GroupOut],
