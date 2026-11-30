@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections import defaultdict, deque
 from pathlib import Path
@@ -11,6 +12,8 @@ from app.ingestion import CODE_TYPES
 from app.graph import validate_session_graph
 from app.core.config import Settings, settings
 from app.schemas import RoadmapProposal
+from app.roadmap_batches import passage_batches, subdivide, combine
+from pydantic import ValidationError
 
 
 class GeneratorNotConfigured(RuntimeError):
@@ -19,6 +22,32 @@ class GeneratorNotConfigured(RuntimeError):
 
 class InvalidRoadmap(ValueError):
     pass
+
+
+class BatchOutputError(InvalidRoadmap):
+    """The provider response could not be used for this batch."""
+
+
+class TruncatedOutput(BatchOutputError):
+    pass
+
+
+def strict_roadmap_schema(node):
+    if isinstance(node, list):
+        return [strict_roadmap_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    # Groq enforces the shape. Pydantic still enforces bounds and graph rules.
+    unsupported = {"default", "minLength", "maxLength", "minimum", "maximum",
+                   "pattern", "minItems", "maxItems", "title"}
+    result = {key: strict_roadmap_schema(value) for key, value in node.items()
+              if key not in unsupported and key not in {"properties", "$defs"}}
+    for key in ("properties", "$defs"):
+        if key in node:
+            result[key] = {name: strict_roadmap_schema(value) for name, value in node[key].items()}
+    if "properties" in result:
+        result.update(required=list(result["properties"]), additionalProperties=False)
+    return result
 
 
 class MaterialExtractionError(ValueError):
@@ -56,7 +85,67 @@ class OpenAICompatibleRoadmapGenerator:
             "session's topic_id field.\n\n"
             "Keep each identifier inside the schema constraints."
         )
-        return await self.generate_structured(context, RoadmapProposal, system)
+        batches = deque(passage_batches(context.get("chunks", []), self.config.roadmap_batch_bytes))
+        parts = []
+        splits = 0
+        waited_for_rate_limit = False
+        repairing_json = False
+        correction = None
+        while batches:
+            passages = batches.popleft()
+            sources = {c["id"]: c["material_id"] for c in passages}
+            material_ids = set(sources.values())
+            materials = [m for m in context.get("materials", []) if m["id"] in material_ids]
+            request = dict(context, chunks=passages, materials=materials)
+            if batches or parts or splits:
+                request["scope"] = "Plan only the lessons supported by this batch. Other sections are prepared separately."
+            if correction:
+                request["validation_feedback"] = correction
+            if repairing_json:
+                request["validation_feedback"] = "The previous response failed JSON parsing. Return one compact, valid JSON object with short descriptions. Close every string, array and object."
+            try:
+                part = await self.generate_structured(request, RoadmapProposal, system)
+            except TruncatedOutput:
+                halves = subdivide(passages)
+                if not halves or splits >= 16:
+                    raise
+                splits += 1
+                correction = None
+                batches.extendleft(reversed(halves))
+                continue
+            except BatchOutputError as error:
+                if correction:
+                    raise
+                correction = str(error)
+                batches.appendleft(passages)
+                continue
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code == 400 and provider_bad_request(error.response) == "invalid_json" and not repairing_json:
+                    repairing_json = True
+                    batches.appendleft(passages)
+                    continue
+                delay = error.response.headers.get("Retry-After", "")
+                if (error.response.status_code == 429 and not waited_for_rate_limit
+                        and delay.isascii() and delay.isdigit() and len(delay) <= 2 and int(delay) <= 30):
+                    waited_for_rate_limit = True
+                    await asyncio.sleep(int(delay))
+                    batches.appendleft(passages)
+                    continue
+                halves = subdivide(passages) if (error.response.status_code == 413 or (error.response.status_code == 400 and provider_bad_request(error.response) == "context")) else None
+                if not halves or splits >= 16:
+                    raise
+                splits += 1
+                batches.extendleft(reversed(halves))
+                continue
+            validate_roadmap(part, material_ids)
+            validate_chunk_references(part, sources)
+            correction = None
+            parts.append((passages, part))
+            repairing_json = False
+        try:
+            return combine(parts)
+        except ValidationError as error:
+            raise InvalidRoadmap("The combined roadmap exceeds the supported plan size. Request fewer topics or sessions.") from error
 
     async def generate_structured(self, context, schema, instructions):
         if not self.config.llm_api_key or not self.config.llm_model:
@@ -88,6 +177,14 @@ class OpenAICompatibleRoadmapGenerator:
             raise GeneratorNotConfigured(
                 "LLM_API_STYLE must be 'responses' or 'chat_completions'."
             )
+        if (schema is RoadmapProposal and endpoint == "chat/completions"
+                and httpx.URL(self.config.llm_base_url).host == "api.groq.com"
+                and self.config.llm_model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}):
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "roadmap", "strict": True,
+                                "schema": strict_roadmap_schema(schema.model_json_schema())},
+            }
         async with httpx.AsyncClient(timeout=self.config.llm_timeout_seconds) as client:
             response = await client.post(
                 f"{self.config.llm_base_url}/{endpoint}",
@@ -108,10 +205,25 @@ class OpenAICompatibleRoadmapGenerator:
                         if part.get("type") == "output_text"
                     )
             else:
-                content = response.json()["choices"][0]["message"]["content"]
+                choice = response.json()["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    raise TruncatedOutput("The provider reached its output limit before finishing the proposal.")
+                content = choice["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise BatchOutputError("The provider returned no proposal text.")
             proposal = schema.model_validate_json(content)
+        except BatchOutputError:
+            raise
+        except ValidationError as exc:
+            details = []
+            for issue in exc.errors(include_input=False, include_url=False)[:4]:
+                if issue["type"] == "json_invalid":
+                    raise BatchOutputError("The provider returned incomplete or malformed JSON.") from exc
+                path = ".".join(map(str, issue["loc"])) or "proposal"
+                details.append(f"{path}: {issue['msg']}")
+            raise BatchOutputError("Correct these proposal fields: " + "; ".join(details)) from exc
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise InvalidRoadmap("The model response did not match the roadmap schema.") from exc
+            raise BatchOutputError("The provider response was missing a readable completion.") from exc
         return proposal
 
 
@@ -191,3 +303,51 @@ def extract_document(path: Path, extension: str) -> tuple[str, bool]:
             raise MaterialExtractionError("Text could not be extracted from any PDF page.")
         return "\f".join(pages), failed > 0
     raise MaterialExtractionError("Supported document formats are PDF, TXT, and Markdown.")
+
+
+def validate_chunk_references(proposal, sources):
+    by_material = {}
+    for key, material in sources.items():
+        by_material.setdefault(material, []).append(key)
+
+    for session in proposal.sessions:
+        cited = set()
+        for key in session.supporting_chunk_ids:
+            if key not in sources:
+                raise InvalidRoadmap("A session cites an unavailable material chunk.")
+            material = sources[key]
+            cited.add(material)
+            if material not in session.supporting_material_ids:
+                session.supporting_material_ids.append(material)
+        for material in session.supporting_material_ids:
+            if material in cited:
+                continue
+            options = by_material.get(material, [])
+            if len(options) != 1:
+                raise InvalidRoadmap("Choose a supporting chunk for each cited material.")
+            session.supporting_chunk_ids.append(options[0])
+            cited.add(material)
+
+
+def provider_bad_request(response):
+    """Classify provider diagnostics without exposing prompts or failed generations."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return "unknown"
+    code = str(error.get("code", "")).lower()
+    message = str(error.get("message", "")).lower()
+    if code in {"json_validate_failed", "json_generation_failed"} or "failed to generate json" in message:
+        return "invalid_json"
+    if code in {"model_not_found", "model_decommissioned"}:
+        return "model"
+    if code in {"context_length_exceeded", "request_too_large"} or "maximum context length" in message:
+        return "context"
+    if ("response_format" in message or "json_object" in message) and any(
+        term in message for term in ("unsupported", "not supported", "does not support")
+    ):
+        return "format"
+    return "unknown"

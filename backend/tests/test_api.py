@@ -238,7 +238,8 @@ def test_generator_unavailable_is_explicit_and_creates_nothing(client, monkeypat
         (401, "LLM_API_KEY"),
         (403, "access this model"),
         (404, "base URL and model name"),
-        (429, "quota, billing"),
+        (413, "provider size limit"),
+        (429, "provider rate limit"),
     ],
 )
 def test_provider_http_errors_explain_safe_next_steps(
@@ -466,11 +467,11 @@ def test_generation_context_includes_only_extracted_document_text(client, monkey
     use_generator(monkeypatch, generator)
     response = client.post(f"/api/v1/courses/{course['id']}/roadmaps/generate")
     assert response.status_code == 201, response.text
+    assert [c["text"] for c in generator.context["chunks"]] == ["Evidence: functions and APIs."]
     assert generator.context["materials"] == [
         {
             "id": material["id"],
             "filename": "outline.txt",
-            "text": "Evidence: functions and APIs.",
         }
     ]
 
@@ -665,3 +666,50 @@ def test_group_cannot_be_deleted_from_another_course(client):
         f"/api/v1/courses/{second['id']}/groups/{group['id']}"
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("byte_budget, reject_first", [(1024, False), (10000, True)])
+def test_batched_roadmap_recovers_and_keeps_both_sources(byte_budget, reject_first):
+    chunks = [dict(id=f"c{i}", material_id=f"m{i}", text="x"*650) for i in range(2)]
+    materials = [dict(id=c["material_id"], filename="README.md") for c in chunks]
+    calls = []
+
+    class Provider(OpenAICompatibleRoadmapGenerator):
+        async def generate_structured(self, context, schema, instructions):
+            evidence = context["chunks"]
+            calls.append([c["id"] for c in evidence])
+            if reject_first and len(calls) == 1:
+                request = httpx.Request("POST", "https://provider.invalid")
+                httpx.Response(413, request=request).raise_for_status()
+            assert len(evidence) == 1
+            data = sample_proposal(evidence[0]["material_id"])
+            data["sessions"][0]["supporting_chunk_ids"] = [evidence[0]["id"]]
+            return schema.model_validate(data)
+
+    provider = Provider(Settings(roadmap_batch_bytes=byte_budget))
+    plan = asyncio.run(provider.generate(dict(chunks=chunks, materials=materials)))
+    validate_roadmap(plan, {"m0","m1"})
+    assert calls[-2:] == [["c0"],["c1"]]
+    assert {c for s in plan.sessions for c in s.supporting_chunk_ids} == {"c0","c1"}
+    assert len({s.id for s in plan.sessions}) == 6
+    assert len(plan.dependencies) == 2
+
+
+@pytest.mark.parametrize("second_failure", [False, True])
+def test_roadmap_repairs_provider_json_failure_once(second_failure):
+    calls = []
+    class Provider(OpenAICompatibleRoadmapGenerator):
+        async def generate_structured(self, context, schema, instructions):
+            calls.append(context)
+            if len(calls) == 1 or second_failure:
+                httpx.Response(400, json={"error": {"code": "json_validate_failed"}},
+                               request=httpx.Request("POST","https://example.invalid")).raise_for_status()
+            return schema.model_validate(sample_proposal())
+
+    work = Provider(Settings()).generate({"chunks": [], "materials": []})
+    if second_failure:
+        with pytest.raises(httpx.HTTPStatusError):
+            asyncio.run(work)
+    else:
+        assert asyncio.run(work).topics
+    assert len(calls) == 2 and "validation_feedback" in calls[1]

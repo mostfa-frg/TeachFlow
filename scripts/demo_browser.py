@@ -172,12 +172,24 @@ def verify(url, course):
                 else None
             ),
         )
+        pending = []
+        page.route("**/roadmaps/generate", lambda route: pending.append(route), times=1)
         action("continue").click()
+        expect(page.locator(".generation-spinner")).to_be_visible()
+        for _ in range(250):
+            if pending:
+                break
+            page.wait_for_timeout(20)
+        assert pending, "Generation request did not reach the provider boundary"
+        pending[0].fulfill(status=502, json={"error":{"message":"AI provider returned HTTP 400: the model failed to produce valid JSON."}})
+        expect(page.get_by_role("alert")).to_contain_text("failed to produce valid JSON")
+        expect(page.locator(".generation-spinner")).to_have_count(0)
+        action("retry-gen").click()
         page.locator("#edit-title").wait_for()
         page.get_by_role("button", name="Back to edit").click()
         action("continue").click()
         expect(page.locator("#edit-title")).to_be_visible()
-        assert len(generated) == 2 and generated[0] and generated[0] != generated[1], (
+        assert len(generated) == 3 and generated[0] and generated[0] == generated[1] and generated[1] != generated[2], (
             generated
         )
         page.locator("[data-action=select-node][data-id=practice]").click()

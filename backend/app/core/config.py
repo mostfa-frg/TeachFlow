@@ -24,6 +24,7 @@ class Settings:
     llm_api_style: str = os.getenv(
         "LLM_API_STYLE", "chat_completions"
     ).strip().lower()
+    roadmap_batch_bytes: int = max(1024, int(os.getenv("ROADMAP_BATCH_BYTES", "10000")))
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
 

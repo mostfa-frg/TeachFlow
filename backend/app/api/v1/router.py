@@ -44,11 +44,14 @@ from app.schemas import (
 from app.services import (
     GeneratorNotConfigured,
     InvalidRoadmap,
+    BatchOutputError,
     MaterialExtractionError,
     OpenAICompatibleRoadmapGenerator,
     RoadmapGenerator,
     extract_document,
     validate_roadmap,
+    validate_chunk_references,
+    provider_bad_request,
 )
 
 logger = logging.getLogger("teachflow")
@@ -400,30 +403,6 @@ def list_materials(course_id: str, db: Session = Depends(get_db)) -> list[Materi
     )
 
 
-def validate_chunk_references(proposal, sources):
-    by_material = {}
-    for key, material in sources.items():
-        by_material.setdefault(material, []).append(key)
-
-    for session in proposal.sessions:
-        cited = set()
-        for key in session.supporting_chunk_ids:
-            if key not in sources:
-                raise InvalidRoadmap("A session cites an unavailable material chunk.")
-            material = sources[key]
-            cited.add(material)
-            if material not in session.supporting_material_ids:
-                session.supporting_material_ids.append(material)
-        for material in session.supporting_material_ids:
-            if material in cited:
-                continue
-            options = by_material.get(material, [])
-            if len(options) != 1:
-                raise InvalidRoadmap("Choose a supporting chunk for each cited material.")
-            session.supporting_chunk_ids.append(options[0])
-            cited.add(material)
-
-
 def _roadmap_response(version: RoadmapVersion) -> RoadmapVersionOut:
     topics = sorted(version.topics, key=lambda item: item.sort_order)
     sessions = sorted(version.sessions, key=lambda item: item.sort_order)
@@ -508,19 +487,19 @@ def generate_roadmap(
     context_chars = 0
     for material in material_records[:MAX_CONTEXT_MATERIALS]:
         remaining = min(MAX_EXTRACTED_CHARS, MAX_CONTEXT_CHARS-context_chars)
-        included = []
+        has_text = False
         for chunk in material.chunks:
             text = chunk.text[:remaining]
             if text:
                 chunk_context.append(dict(id=chunk.id, material_id=material.id, locator=chunk.locator, text=text))
-                included.append(text)
+                has_text = True
                 context_chars += len(text)
                 remaining -= len(text)
             if len(text) < len(chunk.text):
                 context_warnings.append(f"{material.filename}: the generation context limit omitted some text.")
                 break
-        if included:
-            material_context.append(dict(id=material.id, filename=material.filename, text="".join(included)))
+        if has_text:
+            material_context.append(dict(id=material.id, filename=material.filename))
     groups = list(
         db.scalars(select(InstructorGroup).where(InstructorGroup.course_id == course_id)).all()
     )
@@ -557,6 +536,8 @@ def generate_roadmap(
                 validate_roadmap(candidate, known_material_ids)
                 validate_chunk_references(candidate, {c["id"]: c["material_id"] for c in chunk_context})
 
+            except BatchOutputError:
+                raise
             except InvalidRoadmap as exc:
                 if attempt == 1:
                     raise
@@ -607,16 +588,29 @@ def generate_roadmap(
             401: "check that LLM_API_KEY is a valid key for the configured provider",
             403: "check that the API key and project can access this model",
             404: "check the provider base URL and model name",
-            429: "check provider quota, billing, and rate limits",
+            413: "the roadmap request exceeds the provider size limit after automatic size handling. Your uploads are saved. Shorten the course description or learning goals, or lower ROADMAP_BATCH_BYTES and restart TeachFlow",
+            429: "the provider rate limit or quota was reached. Keep your uploads and retry after the provider limit resets",
         }.get(upstream_status, "check the provider status and configuration")
+        if upstream_status == 400:
+            category = provider_bad_request(exc.response)
+            guidance = {
+                "invalid_json": "the model failed to produce valid roadmap JSON after a correction attempt. Retry generation or choose another JSON-capable model",
+                "model": "the provider rejected the configured model. Check LLM_MODEL against the models enabled for your account and restart TeachFlow",
+                "context": "the provider context window was exceeded. Shorten course goals or lower ROADMAP_BATCH_BYTES and restart TeachFlow",
+                "format": "this model or endpoint rejected JSON object mode. Select a JSON-capable model and verify LLM_API_STYLE",
+                "unknown": "the provider rejected the request without a recognized reason. Check the model and API style; your course and uploads are saved",
+            }[category]
+            logger.warning("Roadmap provider HTTP 400 category=%s", category)
+        retry_after = exc.response.headers.get("Retry-After", "")
+        if upstream_status == 429 and retry_after.isdigit() and len(retry_after) < 8:
+            guidance += f" (retry after {retry_after} seconds)"
         logger.warning(
             "Roadmap provider rejected the request: upstream_status=%s",
             upstream_status,
         )
         raise HTTPException(
             502,
-            f"AI provider returned HTTP {upstream_status}; {guidance}. "
-            "Provider response details were omitted.",
+            f"AI provider returned HTTP {upstream_status}: {guidance}.",
         ) from exc
     except httpx.HTTPError as exc:
         logger.warning("Roadmap provider request failed: %s", type(exc).__name__)
