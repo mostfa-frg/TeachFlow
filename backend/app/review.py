@@ -30,8 +30,8 @@ class Strict(BaseModel):
 
 
 class Evidence(Strict):
-    start: int = Field(ge=0)
-    end: int = Field(gt=0)
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, gt=0)
     snippet: str = Field(min_length=1, max_length=2000)
 
 
@@ -83,7 +83,7 @@ def verify_findings(result, goals, transcript):
             raise ValueError("Coverage requires a transcript excerpt.")
         for evidence in f.evidence:
             if (
-                evidence.end > len(transcript)
+                evidence.start is None or evidence.end is None or evidence.end > len(transcript)
                 or transcript[evidence.start : evidence.end] != evidence.snippet
             ):
                 raise ValueError(
@@ -162,8 +162,19 @@ async def upload_review(
         generator,
         dict(objectives=goals, transcript=transcript),
         Coverage,
-        "Assess observed coverage per objective using exact excerpts with zero-based character offsets, end exclusive. Report uncertainty.",
+        "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
     )
+    if generated:
+        for finding in generated.findings:
+            located = []
+            for quote in finding.evidence:
+                start = transcript.find(quote.snippet)
+                if start >= 0:
+                    quote.start, quote.end = start, start + len(quote.snippet)
+                    located.append(quote)
+            finding.evidence = located
+            if not located and finding.status in ("covered", "partial"):
+                finding.status, finding.confidence = "unclear", 0
     result = generated or Coverage(
         findings=[
             Finding(objective_index=i, status="unclear", confidence=0, evidence=[])

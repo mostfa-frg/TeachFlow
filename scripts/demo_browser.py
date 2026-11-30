@@ -196,12 +196,12 @@ def verify(url, course):
             "request",
             lambda req: (
                 generated.append(req.headers.get("idempotency-key"))
-                if req.url.endswith("/generate")
+                if req.url.endswith("/planning-jobs")
                 else None
             ),
         )
         pending = []
-        page.route("**/roadmaps/generate", lambda route: pending.append(route), times=1)
+        page.route("**/planning-jobs", lambda route: pending.append(route), times=1)
         action("continue").click()
         expect(page.locator(".generation-spinner")).to_be_visible()
         for _ in range(250):

@@ -77,3 +77,5 @@ The suite uses SQLite and synthetic/mock AI results. It covers persistence, uplo
 ## Historical Phase 01 · 22 November 2026
 
 On the merged baseline with the Git workflow amendment, the existing offline suite passed: python -m pytest -q produced 29 passed and one upstream Starlette TestClient deprecation warning in 3.22 s. Phase 01 changes are documentation only. Catalogue validation checked 13 requirement/story/acceptance mappings, case anchors, six nonfunctional requirements, six business rules and local document links. Git diff whitespace validation passed. No configured project lint runner. Product acceptance cases and pilot targets await implementation and evaluation.
+
+For current suite totals and migration drift, install requirements-dev.txt and run python scripts/verify.py. Historical counts above describe earlier revisions. For live planning evaluation, use python scripts/evaluate_courses.py --output evaluation.jsonl against the local live server. Review each draft and record instructor_sessions_edited manually.
