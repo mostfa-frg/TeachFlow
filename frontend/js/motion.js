@@ -1,3 +1,9 @@
+const bookLoaderIcon = '<span class="book-loader book-loader-inline" aria-hidden="true"></span>';
+function showBookWait(status, message) {
+  status.textContent = message;
+  status.insertAdjacentHTML('afterbegin', bookLoaderIcon);
+}
+
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const easeOut = {duration:190, easing:'ease-out'};
 let pendingTransition;

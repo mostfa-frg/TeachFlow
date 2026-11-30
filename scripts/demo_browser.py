@@ -203,7 +203,7 @@ def verify(url, course):
         pending = []
         page.route("**/planning-jobs", lambda route: pending.append(route), times=1)
         action("continue").click()
-        expect(page.locator(".generation-spinner")).to_be_visible()
+        expect(page.locator(".generation-status .book-loader")).to_be_visible()
         for _ in range(250):
             if pending:
                 break
@@ -211,7 +211,7 @@ def verify(url, course):
         assert pending, "Generation request did not reach the provider boundary"
         pending[0].fulfill(status=502, json={"error":{"message":"AI provider returned HTTP 400: the model failed to produce valid JSON."}})
         expect(page.get_by_role("alert")).to_contain_text("failed to produce valid JSON")
-        expect(page.locator(".generation-spinner")).to_have_count(0)
+        expect(page.locator(".generation-status .book-loader")).to_have_count(0)
         action("retry-gen").click()
         page.locator("#edit-title").wait_for()
         page.get_by_role("button", name="Back to edit").click()

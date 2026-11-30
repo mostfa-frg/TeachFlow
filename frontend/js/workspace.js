@@ -6,7 +6,7 @@ function remindersView(facts, escape) {
 }
 
 function skeletonView(title) {
-  return `<section aria-busy="true"><h1>${title}</h1><span class="sr-loading" role="status">Loading saved records…</span>
+  return `<section aria-busy="true"><h1>${title}</h1><span role="status"><span class="book-loader book-loader-inline" aria-hidden="true"></span>Loading saved records…</span>
     <div class="skeleton-list" aria-hidden="true">${'<div class="skeleton skeleton-row"></div>'.repeat(3)}</div></section>`;
 }
 
