@@ -108,7 +108,9 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
       pendingChats.add(current.id);paint();
       try{
         const [savedCourse,savedGroup]=current.context.split('/');
+        const started = Date.now();
         const result=await askInstructor(savedCourse==='general'?null:savedCourse,savedGroup||null,question,history,current.memory||"",current.profile||"default");
+        workflowTiming.finish("Assistant response", started);
         if(result.memory)current.memory=result.memory;
         current.turns.push({question,answer:result.answer,references:result.references,edit:result.edit,tool:result.tool});
         if(!current.renamed)current.title=result.title||current.title||question.slice(0,64);

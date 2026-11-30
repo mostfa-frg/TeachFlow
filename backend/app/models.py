@@ -373,4 +373,5 @@ class DiscoveryEvent(Base):
     state: Mapped[str] = mapped_column(String(16), default="queued")
     available_at: Mapped[float] = mapped_column(Float)
     message: Mapped[str] = mapped_column(Text, default="")
+    checked_at: Mapped[float | None] = mapped_column(Float)
     attempts: Mapped[int] = mapped_column(default=0)

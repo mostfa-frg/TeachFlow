@@ -72,3 +72,5 @@ In an approved session, **Session transcripts** accepts TXT, MD, VTT and SRT.
 Subtitle exports retain timestamps. Set `TRANSCRIPT_WATCH_DIR` to import
 exports automatically as local review drafts. The session screen shows the
 required subfolder. See [setup and API details](docs/development.md#tracker-scout-and-the-local-transcript-inbox).
+
+Open [/timing](http://127.0.0.1:8000/timing) on the same TeachFlow origin to compare local workflow durations with your own timed manual baseline. Setup runs from opening a new draft through submitting materials. Roadmap generation and approval are separate intervals. Transcript and package timings run from draft creation through approval, including any time away from the app. Assistant timing runs from submission through the response. The report records completed browser workflows and stores durations only.

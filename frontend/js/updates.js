@@ -107,7 +107,7 @@ function mountDiscoveryWidget(root, escape, onSave) {
     <label>Public topics to follow <input name="topics" placeholder="e.g. .NET, software testing"></label>
     <button class="btn" type="submit">Save interests</button>
     <small>Separate interests with commas. New groups and first sessions trigger a GitHub resource search.</small>
-    </form><p role="status"></p><ol></ol>`;
+    </form><p role="status"></p><p data-last-run></p><ol></ol>`;
   const form = root.querySelector('form');
   const input = form.elements.topics;
   const status = root.querySelector('[role=status]');
@@ -137,8 +137,11 @@ function mountDiscoveryWidget(root, escape, onSave) {
       }
       const states = {waiting:'Waiting for a group or first session.', queued:'Discovery queued.',
         running:'Checking public resources…', disabled:'Public discovery is disabled in server settings.',
-        done:data.findings.length ? 'Resources found.' : 'No matching resources found.', partial:'Some sources were unavailable.'};
+        done:'Discovery complete.', partial:'Some sources were unavailable.'};
       status.textContent = [states[data.state], data.state !== 'done' && data.message].filter(Boolean).join(' ');
+      root.querySelector('[data-last-run]').textContent = data.last_run
+        ? 'Last check: ' + new Date(data.last_run.at * 1000).toLocaleString() + ' · ' + data.last_run.message
+        : 'No recorded check yet.';
       if (data.state === 'running' || data.state === 'queued') {
         status.insertAdjacentHTML('afterbegin', bookLoaderIcon);
       }

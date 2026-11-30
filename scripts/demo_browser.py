@@ -212,12 +212,17 @@ def verify(url, course):
         pending[0].fulfill(status=502, json={"error":{"message":"AI provider returned HTTP 400: the model failed to produce valid JSON."}})
         expect(page.get_by_role("alert")).to_contain_text("failed to produce valid JSON")
         expect(page.locator(".generation-status .book-loader")).to_have_count(0)
+        page.route("**/planning-jobs", lambda route: route.fulfill(
+            status=202, json={"status": "running", "message": "Outline 1 of 3"}
+        ), times=1)
         action("retry-gen").click()
+        expect(page.locator(".generation-status")).to_contain_text("Outline 1 of 3")
+        page.reload()
         page.locator("#edit-title").wait_for()
         page.get_by_role("button", name="Back to edit").click()
         action("continue").click()
         expect(page.locator("#edit-title")).to_be_visible()
-        assert len(generated) == 3 and generated[0] and generated[0] == generated[1] and generated[1] != generated[2], (
+        assert len(generated) == 4 and generated[0] and generated[0] == generated[1] == generated[2] and generated[2] != generated[3], (
             generated
         )
         page.locator("[data-action=select-node][data-id=practice]").click()
@@ -266,6 +271,14 @@ def verify(url, course):
         goal.click()
         expect(goal).to_have_attribute("aria-pressed", "false")
         assert len(page.request.get(base + "/groups").json()) == 1
+        page.goto(url + "/timing")
+        rows = page.locator("tbody tr")
+        expect(rows).to_have_count(6)
+        for row in rows.all():
+            assert int(row.locator("td").nth(1).inner_text()) > 0, row.inner_text()
+            row.get_by_role("spinbutton").fill("120")
+            assert abs(float(row.locator("td").nth(4).inner_text())
+                       - (120 - float(row.locator("td").nth(2).inner_text()))) < 0.11
         verify_course_updates(browser, url, course)
         browser.close()
         print(
@@ -297,7 +310,7 @@ def verify_course_updates(browser, url, course):
     def decide(route):
         decision.append(route.request.post_data_json)
         committed.clear()
-        route.fulfill(json=dict(finding, state="accepted"))
+        route.fulfill(json=dict(finding, state=decision[-1]["state"]))
 
     def wait_for_run():
         for _ in range(100):
@@ -339,7 +352,12 @@ def verify_course_updates(browser, url, course):
     expect(card.get_by_role("link", name="View source")).to_be_visible()
     card.get_by_role("button", name="Accept finding").press("Enter")
     expect(page.get_by_text("No records to show.")).to_be_visible()
-    assert decision == [{"state": "accepted"}]
+    committed.append(dict(finding, kind="update", tool="tracker"))
+    page.reload()
+    page.locator('[data-action="approvals"]').first.click()
+    card.get_by_role("button", name="Dismiss").click()
+    expect(page.get_by_text("No records to show.")).to_be_visible()
+    assert decision == [{"state": "accepted"}, {"state": "dismissed"}]
     assert not errors, errors
     page.close()
     print("PASS · Chromium course updates at 320 px, loading, retry, partial results, escaped sources and keyboard approval")
