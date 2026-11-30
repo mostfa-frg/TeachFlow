@@ -1,8 +1,6 @@
 """Read-only retrieval over one course and the selected group's current facts."""
 
-import os
 import re
-from dataclasses import replace
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
@@ -10,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.router import get_roadmap_generator
+from app.providers import configured_profiles
 from app.core.config import settings
 from app.db import get_db
 from app.ingestion import index_legacy_exports
@@ -37,25 +36,22 @@ class Question(Strict):
     question: str = Field(min_length=1, max_length=1500)
 
 
-def assistant_profiles():
-    profiles = {"default": settings}
-    if os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL"):
-        profiles["gemini"] = replace(settings, llm_api_key=os.environ["GEMINI_API_KEY"],
-            llm_model=os.environ["GEMINI_MODEL"], llm_api_style="chat_completions",
-            llm_base_url="https://generativelanguage.googleapis.com/v1beta/openai")
-    return profiles
-
-
 @router.get("/assistant/models")
 def assistant_models():
-    return [{"id": key, "label": config.llm_model} for key, config in assistant_profiles().items()]
+    profiles = configured_profiles()
+    if len(profiles) < 2:
+        label = next(iter(profiles.values()), settings).llm_model
+    else:
+        label = "Auto · share providers"
+    return [{"id": "default", "label": label}] + [
+        {"id": name, "label": cfg.llm_model} for name, cfg in profiles.items()]
 
 
 def selected_generator(profile, generator):
     if profile == "default":
         return generator
     from app.services import OpenAICompatibleRoadmapGenerator
-    config = assistant_profiles().get(profile)
+    config = configured_profiles().get(profile)
     if config is None:
         raise HTTPException(422, "This assistant model is unavailable. Select another model.")
     if not isinstance(generator, OpenAICompatibleRoadmapGenerator):

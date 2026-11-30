@@ -41,6 +41,7 @@ from app.schemas import (
     SessionOut,
     TopicOut,
 )
+from app.providers import SharedGenerator, configured_profiles
 from app.services import (
     GeneratorNotConfigured,
     InvalidRoadmap,
@@ -56,7 +57,7 @@ from app.services import (
 
 logger = logging.getLogger("teachflow")
 router = APIRouter()
-roadmap_generator: RoadmapGenerator = OpenAICompatibleRoadmapGenerator()
+roadmap_generator: RoadmapGenerator = SharedGenerator(configured_profiles())
 ALLOWED_TYPES = {
     ".pdf": {"application/pdf", "application/octet-stream"},
     ".txt": {"text/plain", "application/octet-stream"},

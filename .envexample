@@ -18,3 +18,8 @@ ROADMAP_BATCH_BYTES=10000
 # Optional second model in the instructor chat selector. Set both and restart.
 GEMINI_API_KEY=
 GEMINI_MODEL=
+
+# Optional third provider. Auto rotates across configured providers for each
+# roadmap batch or assistant reply. A named chat model pins that conversation.
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openrouter/free
