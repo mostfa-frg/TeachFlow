@@ -78,7 +78,7 @@ function mountCourseUpdateTools(root, courseId, escape) {
     retry.hidden = true;
     retry.onclick = () => run(mode);
     buttons.forEach(button => button.disabled = true);
-    status.textContent = 'Checking public sources…';
+    showBookWait(status, 'Checking public sources…');
     warnings.replaceChildren();
     results.replaceChildren();
     try {
@@ -139,6 +139,9 @@ function mountDiscoveryWidget(root, escape, onSave) {
         running:'Checking public resources…', disabled:'Public discovery is disabled in server settings.',
         done:data.findings.length ? 'Resources found.' : 'No matching resources found.', partial:'Some sources were unavailable.'};
       status.textContent = [states[data.state], data.state !== 'done' && data.message].filter(Boolean).join(' ');
+      if (data.state === 'running' || data.state === 'queued') {
+        status.insertAdjacentHTML('afterbegin', bookLoaderIcon);
+      }
       root.querySelector('ol').innerHTML = data.findings.map(item => updateEvidence(item, escape)).join('');
     } catch (error) { status.textContent = error.message; }
     if (form.isConnected) setTimeout(refresh, 8000);

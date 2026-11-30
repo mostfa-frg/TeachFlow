@@ -52,7 +52,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escape(r.label)}<blockquote>${escape(r.text)}</blockquote>${r.url ? sourceLink(r.url,escape) : ""}</li>`).join('')}</ol></details>`:''}</article>`).join('') ||
     '<div class="chat-empty"><h2>What are you teaching?</h2><button type="button" class="btn" data-prompt>Suggest a coding exercise</button></div>'}
     </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><section class="mic-consent" data-consent hidden aria-label="Microphone setup"><strong>Dictate a message</strong><p>Your browser may send audio to its speech service. Review the transcript before sending.</p><button class="btn primary" type="button" data-enable>Start listening</button> <button class="btn" type="button" data-cancel>Cancel</button></section><div class="chat-actions"><span role="status"></span><select class="select" data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
-    const form=root.querySelector('form'), field=form.elements.question, status=root.querySelector('[role=status]');
+    const form=root.querySelector('form'), field=form.elements.question, status=form.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
     if(toggle)toggle.onclick=()=>mountAssistant(root,course,group,escape,reportFailure,previewEdit,!general);
@@ -89,7 +89,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
         input.onblur=()=>finish(true);
       };
     }
-    if(busy)status.textContent='Preparing a reply…';
+    if(busy)showBookWait(status,'Thinking…');
     field.oninput=()=>{thread.draft=field.value;remember(thread);};
     field.onkeydown=e=>{
       if(e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();if(!pendingChats.has(thread.id))form.requestSubmit();}

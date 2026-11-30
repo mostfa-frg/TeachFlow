@@ -6,7 +6,7 @@ function mountReview(root, route, escape, reportFailure, changed) {
   let review, bundle, lastAction;
   async function perform(label, action) {
     lastAction = action;
-    status.textContent = 'Working…';
+    showBookWait(status, 'Working…');
     body.inert = true;
     try {
       await action();
