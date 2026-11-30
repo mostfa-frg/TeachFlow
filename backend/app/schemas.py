@@ -10,7 +10,20 @@ class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class CourseCreate(BaseModel):
+class DiscoveryFocus(BaseModel):
+    focus_topics: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(default_factory=list, max_length=8)
+
+    @field_validator("focus_topics")
+    @classmethod
+    def public_topics(cls, topics):
+        import re
+        values = list(dict.fromkeys(" ".join(topic.split()).lower() for topic in topics))
+        if any(not re.fullmatch(r"[\w .+#-]+", value) or not any(c.isalnum() for c in value) for value in values):
+            raise ValueError("Enter public topic names, up to 60 characters each.")
+        return values
+
+
+class CourseCreate(DiscoveryFocus):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=4000)
     learner_level: Literal["beginner", "intermediate", "advanced", "mixed"] | None = None
@@ -57,6 +70,7 @@ class GroupOut(ORMModel):
 
 
 class CourseOut(ORMModel):
+    focus_topics: list[str]
     id: str
     name: str
     description: str | None

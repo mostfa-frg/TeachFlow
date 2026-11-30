@@ -99,3 +99,49 @@ function mountCourseUpdateTools(root, courseId, escape) {
   }
   buttons.forEach(button => button.onclick = () => run(button.value));
 }
+
+function mountDiscoveryWidget(root, escape, onSave) {
+  if (!root) return;
+  const path = '/courses/' + encodeURIComponent(root.dataset.discoveryCourse) + '/discovery';
+  root.innerHTML = `<h2>Topic discovery</h2><form>
+    <label>Public topics to follow <input name="topics" placeholder="e.g. .NET, software testing"></label>
+    <button class="btn" type="submit">Save interests</button>
+    <small>Separate interests with commas. New groups and first sessions trigger a GitHub resource search.</small>
+    </form><p role="status"></p><ol></ol>`;
+  const form = root.querySelector('form');
+  const input = form.elements.topics;
+  const status = root.querySelector('[role=status]');
+  let initialized = false;
+  input.disabled = true;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (input.disabled) return;
+    try {
+      const focus_topics = input.value.split(',').map(value => value.trim()).filter(Boolean);
+      const saved = await jsonRequest(path + '/focus', 'PUT', {focus_topics});
+      if (form.isConnected) {
+        onSave(saved.focus_topics);
+        status.textContent = 'Interests saved for the next group or first session.';
+      }
+    } catch (error) { status.textContent = error.message; }
+  };
+  async function refresh() {
+    if (!form.isConnected) return;
+    try {
+      const data = await apiRequest(path);
+      if (!form.isConnected) return;
+      if (!initialized) {
+        input.value = data.focus_topics.join(', ');
+        initialized = true;
+        input.disabled = false;
+      }
+      const states = {waiting:'Waiting for a group or first session.', queued:'Discovery queued.',
+        running:'Checking public resources…', disabled:'Public discovery is disabled in server settings.',
+        done:data.findings.length ? 'Resources found.' : 'No matching resources found.', partial:'Some sources were unavailable.'};
+      status.textContent = [states[data.state], data.state !== 'done' && data.message].filter(Boolean).join(' ');
+      root.querySelector('ol').innerHTML = data.findings.map(item => updateEvidence(item, escape)).join('');
+    } catch (error) { status.textContent = error.message; }
+    if (form.isConnected) setTimeout(refresh, 8000);
+  }
+  refresh();
+}

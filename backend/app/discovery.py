@@ -123,9 +123,10 @@ def findings(kind, name, data, url, date, known_repos):
                 indicators.append("wiki enabled")
             if tags & {"tutorial", "examples", "education", "learning"}:
                 indicators.append("education or examples topic")
-            results.append(row(full_name, f"GitHub topic query: {name}. License: {license_id}. "
+            results.append(row(full_name, f"GitHub search: {name}. License: {license_id}. "
                                f"Teaching signals {len(indicators)}/3: " + ", ".join(indicators) + ".",
                                full_name))
+            results[-1]["source_url"] = "https://github.com/" + full_name
             results[-1]["score"] = len(indicators)
         results.sort(key=lambda result: -result["score"])
         for result in results:
@@ -157,7 +158,7 @@ def check_version(version):
         raise ValueError("Missing release version.")
 
 
-async def collect(mode, packages, queries, client):
+async def collect(mode, packages, queries, client, *, focus_search=False):
     jobs = []
     warnings = []
     targets = packages if mode == "tracker" else queries
@@ -165,8 +166,9 @@ async def collect(mode, packages, queries, client):
     since = (datetime.now(timezone.utc) - timedelta(days=365)).date().isoformat()
     for target in targets:
         if mode == "scout":
+            search = target if focus_search else f"topic:{target} created:>={since}"
             jobs.append((target, "https://api.github.com/search/repositories",
-                         {"q": f"topic:{target} created:>={since} fork:false archived:false", "sort": "stars", "per_page": 10}))
+                         {"q": f"{search} fork:false archived:false", "sort": "stars", "per_page": 10}))
         else:
             if target.registry:
                 registry = (f"https://pypi.org/pypi/{target.name}/json" if target.registry == "pypi"

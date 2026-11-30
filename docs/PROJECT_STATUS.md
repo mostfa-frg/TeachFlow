@@ -42,3 +42,6 @@ cited findings to Approvals and record the instructor's decision separately
 from draft roadmap editing. Public lookup is off while D2 awaits approval.
 Subtitle uploads and the optional local inbox create timestamped review drafts.
 See [verification and limits](TEST_REPORT.md#tracker-scout-and-transcript-imports--30-november-2026).
+
+The dashboard now supports user-defined discovery interests and automatic GitHub resource
+searches at group creation or first roadmap approval. Initial setup combines the triggers.

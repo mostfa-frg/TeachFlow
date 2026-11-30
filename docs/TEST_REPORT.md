@@ -95,3 +95,8 @@ original VTT/SRT text and offsets, invalid exports, stable file detection,
 restart deduplication, session scoping and local follow-up drafts. Browser
 checks use recorded data and local routes. Live public-source coverage and
 live-provider quality are unverified.
+
+Automatic discovery passed the full offline verification (79 backend tests, 22 frontend
+tests, fresh SQLite migration and schema comparison). A Chromium smoke test saved .NET
+in the dashboard, created a standalone group and observed the widget populate from a
+mock GitHub response while the real background worker ran. Live GitHub was not tested.

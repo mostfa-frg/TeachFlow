@@ -125,3 +125,14 @@ drafts. Original files stay in place. Each group's session deduplicates unchange
 content across restarts. Use the new session folder if the approved roadmap is
 replaced. Folder imports and their follow-up drafts stay local. Check the local
 server log for export errors or invalid session folders.
+
+### Automatic topic discovery
+
+Apply migrations with `cd backend && python -m alembic upgrade head` before starting TeachFlow.
+Set `FOCUS_DISCOVERY_ENABLED=true` to enable the background scout. If omitted, it inherits
+`COURSE_UPDATES_ENABLED` when set, and otherwise defaults to enabled for explicit interests.
+Enter up to eight public topics during setup or in the dashboard. Saving interests changes future
+searches. A new standalone group or the first approved session queues a search. Groups added
+through initial setup share the first approved session event. Discovery uses the existing GitHub
+repository scout and license filters. Empty results and source failures appear in the widget.
+Jobs survive restarts and retry source errors up to three attempts.

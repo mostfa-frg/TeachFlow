@@ -89,13 +89,15 @@ class Inbox:
 @asynccontextmanager
 async def lifespan(app):
     setting = os.getenv("TRANSCRIPT_WATCH_DIR")
-    if not setting:
-        yield
-        return
+    from app.focus_discovery import worker
+    discovery_task = asyncio.create_task(worker())
     stopping = Event()
-    task = asyncio.create_task(asyncio.to_thread(Inbox(Path(setting)).poll, stopping))
+    inbox_task = asyncio.create_task(asyncio.to_thread(Inbox(Path(setting)).poll, stopping)) if setting else None
     try:
         yield
     finally:
+        discovery_task.cancel()
+        await asyncio.gather(discovery_task, return_exceptions=True)
         stopping.set()
-        await task
+        if inbox_task:
+            await inbox_task

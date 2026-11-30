@@ -55,6 +55,10 @@ async def run_tools(db, course_id, mode):
         return dict(findings=[], warnings=["No supported technology or topic matched this course."], created=0)
     async with public_client() as client:
         rows, warnings = await collect(mode, packages, queries, client)
+    return save_findings(db, course_id, mode, rows, warnings)
+
+
+def save_findings(db, course_id, mode, rows, warnings):
     created = 0
     # Upsert only new observations. Rechecking a source preserves a previous decision.
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert

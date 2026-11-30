@@ -83,3 +83,11 @@ available results. Tools may read records and write proposals only to
 `update_findings`. An instructor's finding decision records acceptance or
 dismissal there. An instructor uses the regular draft and approval workflow
 for any roadmap change.
+
+## Instructor-selected topic discovery
+
+The owner approved automatic resource scouting on group creation and first session availability.
+Interests are course-scoped and explicitly labeled as public GitHub search terms. A setup group
+waits for the first approved roadmap so its creation and first session generate a single
+course-level search. A standalone group triggers its own search. The private session title
+is matched locally to public terms. Existing manual tracker settings still apply separately.

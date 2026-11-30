@@ -196,3 +196,8 @@ Apply TF-NFR-001 to every story. For every write, repeat the request after a sim
 - **TF-BR-004.** A material is an imported artifact. A source points to its exact revision and page, slide, timestamp or offset. Observed coverage describes transcript evidence as covered, partial, not observed or insufficient evidence. Distinguish absent mention in a usable transcript from an unusable or incomplete transcript.
 - **TF-BR-005.** A proposal is editable suggested content with a revision. Approval is an explicit instructor decision on that revision. A version identifies an approved snapshot. The audit records immutable proposal, edit, reject and approve events with actor and time. All consequential AI outputs follow this lifecycle.
 - **TF-BR-006.** Optional admin privileges cover approved installation operations. Access to course evidence requires explicit authorization. Retention length, consent, deployment topology, cost caps and identity provider stay at their respective gates.
+
+Instructor-selected discovery interests and automatic group/first-session triggers are
+implemented in `app/focus_discovery.py`, the group and approval routes, and the dashboard
+widget. `backend/tests/test_focus_discovery.py` covers setup coalescing, subsequent groups,
+public query construction, persisted results and backward-compatible course updates.

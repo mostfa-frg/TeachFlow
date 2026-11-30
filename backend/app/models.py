@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Float,
     Index,
     Integer,
     String,
@@ -45,6 +46,8 @@ class Course(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     learner_level: Mapped[str | None] = mapped_column(String(30))
     learning_goals: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+
+    focus_topics: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
 
     groups: Mapped[list["InstructorGroup"]] = relationship(
         back_populates="course", cascade="all, delete-orphan"
@@ -360,3 +363,14 @@ class UpdateFinding(Base):
     fetched_at: Mapped[str] = mapped_column(String(40))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(String(16), default="pending")
+
+
+class DiscoveryEvent(Base):
+    __tablename__ = "discovery_events"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    session_terms: Mapped[list[str]] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(16), default="queued")
+    available_at: Mapped[float] = mapped_column(Float)
+    message: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(default=0)

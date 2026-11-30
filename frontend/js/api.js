@@ -81,9 +81,9 @@ const courseApi = {
 
 const groupApi = {
   list: course => apiRequest(`/courses/${course}/groups`),
-  save(course, group, fields) {
+  save(course, group, fields, setup = false) {
     const path = `/courses/${course}/groups`;
-    return group ? jsonRequest(path+'/'+group, 'PUT', fields) : jsonRequest(path, 'POST', fields);
+    return group ? jsonRequest(path+'/'+group, 'PUT', fields) : jsonRequest(path + (setup ? '?setup=true' : ''), 'POST', fields);
   },
   remove: (course, group) => apiRequest(`/courses/${course}/groups/${group}`, {method:'DELETE'}),
   overview: id => apiRequest(`/groups/${id}/overview`),
