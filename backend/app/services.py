@@ -131,10 +131,12 @@ class OpenAICompatibleRoadmapGenerator:
                     await asyncio.sleep(int(delay))
                     batches.appendleft(passages)
                     continue
-                halves = subdivide(passages) if (error.response.status_code == 413 or (error.response.status_code == 400 and provider_bad_request(error.response) == "context")) else None
+                halves = subdivide(passages) if (error.response.status_code == 413 or (error.response.status_code == 400 and provider_bad_request(error.response) in {"context", "invalid_json"})) else None
                 if not halves or splits >= 16:
                     raise
                 splits += 1
+                repairing_json = False
+                correction = None
                 batches.extendleft(reversed(halves))
                 continue
             validate_roadmap(part, material_ids)

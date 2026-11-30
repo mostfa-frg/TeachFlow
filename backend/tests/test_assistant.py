@@ -64,15 +64,17 @@ def test_grounding_scope_and_untrusted_instructions(client, monkeypatch, tmp_pat
 def test_general_chat_forwards_history_without_course(client, monkeypatch):
     class General:
         async def generate_structured(self, context, schema, instructions):
+            assert context["memory"] == "The instructor prefers paired labs."
             assert context["history"][0]["question"] == "Plan a lab"
-            return schema(answer="Ask the group to trace one iteration.")
+            return schema(answer="Ask the group to trace one iteration.", memory="The paired lab covers loops.")
 
     monkeypatch.setattr(router, "roadmap_generator", General())
     response = client.post("/api/v1/assistant", json={
-        "question": "How should I start?",
+        "question": "How should I start?", "memory": "The instructor prefers paired labs.",
         "history": [{"question": "Plan a lab", "answer": "Try a loop exercise."}],
     })
     response.raise_for_status()
+    assert response.json()["memory"] == "The paired lab covers loops."
     assert response.json()["answer"] == "Ask the group to trace one iteration."
 
 
@@ -106,3 +108,11 @@ def test_conversation_can_suggest_revision_without_material_match(client, monkey
     assert reply.json()["edit"]["version"] == plan
     assert reply.json()["title"] == "Recursion practice"
     assert client.get("/api/v1/roadmaps/"+plan).json()["sessions"][0]["description"] == session["description"]
+
+def test_configured_chat_models_expose_labels_only(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "private-test-value")
+    monkeypatch.setenv("GEMINI_MODEL", "example-model")
+    response = client.get("/api/v1/assistant/models")
+    assert {"id": "gemini", "label": "example-model"} in response.json()
+    assert "private-test-value" not in response.text
+    assert client.post("/api/v1/assistant", json={"profile":"unknown","question":"Hi"}).status_code == 422

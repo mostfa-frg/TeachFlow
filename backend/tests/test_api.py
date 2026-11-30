@@ -668,7 +668,7 @@ def test_group_cannot_be_deleted_from_another_course(client):
     assert response.status_code == 404
 
 
-@pytest.mark.parametrize("byte_budget, reject_first", [(1024, False), (10000, True)])
+@pytest.mark.parametrize("byte_budget, reject_first", [(1024, False), (10000, 413), (10000, 400)])
 def test_batched_roadmap_recovers_and_keeps_both_sources(byte_budget, reject_first):
     chunks = [dict(id=f"c{i}", material_id=f"m{i}", text="x"*650) for i in range(2)]
     materials = [dict(id=c["material_id"], filename="README.md") for c in chunks]
@@ -678,9 +678,9 @@ def test_batched_roadmap_recovers_and_keeps_both_sources(byte_budget, reject_fir
         async def generate_structured(self, context, schema, instructions):
             evidence = context["chunks"]
             calls.append([c["id"] for c in evidence])
-            if reject_first and len(calls) == 1:
+            if reject_first and len(evidence) > 1:
                 request = httpx.Request("POST", "https://provider.invalid")
-                httpx.Response(413, request=request).raise_for_status()
+                httpx.Response(reject_first, request=request, json={"error":{"code":"json_validate_failed"}}).raise_for_status()
             assert len(evidence) == 1
             data = sample_proposal(evidence[0]["material_id"])
             data["sessions"][0]["supporting_chunk_ids"] = [evidence[0]["id"]]
