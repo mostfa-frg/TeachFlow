@@ -58,8 +58,8 @@ function jsonRequest(path, method, value) {
   return apiRequest(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 }
 
-function askInstructor(course,group,question,history=[]) {
-  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,conversation:true});
+function askInstructor(course,group,question,history=[],memory="",profile="default") {
+  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,memory,profile,conversation:true});
 }
 
 const courseApi = {

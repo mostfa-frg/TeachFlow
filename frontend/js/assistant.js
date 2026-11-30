@@ -24,6 +24,20 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     if (!chatHistory.includes(t)) chatHistory.unshift(t);
     save();
   }
+  let profiles=[];
+  apiRequest('/assistant/models').then(rows=>{
+    profiles=rows;
+    populateModels();
+  }).catch(()=>{});
+  function populateModels(){
+    const select=root.querySelector('[data-model]');
+    if(!select || !select.isConnected || root._chatRefresh!==refresh)return;
+    select.replaceChildren(...profiles.map(row=>new Option(row.label,row.id)));
+    select.value=thread.profile||'default';
+    if(!select.value)select.value='default';
+    select.hidden=profiles.length<2;
+    select.onchange=()=>{thread.profile=select.value;remember(thread);};
+  }
   function paint() {
     activeChats.set(context, thread.id);
     root.innerHTML = `<div class="chat-header"><div><h1>${escape(thread.title || 'Instructor Assistant')}</h1><p>${escape(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
@@ -36,7 +50,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     ${turn.edit?`<details><summary>Proposed edit · ${escape(turn.edit.title)}</summary><p>Shared session for all groups</p><p>Current: ${escape(turn.edit.original)}</p><p>Proposed: ${escape(turn.edit.description)}</p><button class="btn" data-preview="${index}">Review in roadmap editor</button></details>`:''}
     ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escape(r.label)}<blockquote>${escape(r.text)}</blockquote></li>`).join('')}</ol></details>`:''}</article>`).join('') ||
     '<div class="chat-empty"><h2>What are you teaching?</h2><button type="button" class="btn" data-prompt>Suggest a coding exercise</button></div>'}
-    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><div class="chat-actions"><span role="status"></span><button type="button" class="btn" data-mic>Dictate</button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
+    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><div class="chat-actions"><span role="status"></span><select data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
     const form=root.querySelector('form'), field=form.elements.question, status=root.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
@@ -45,6 +59,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     if(busy)log.insertAdjacentHTML('beforeend',`<article class="chat-user"><strong>You</strong><p>${escape(thread.draft)}</p></article>`);
     field.value=busy?'':thread.draft;field.readOnly=busy;
     form.querySelector('[type=submit]').disabled=busy;
+    populateModels();
     bindDictation(form,field,status,busy);
     root.querySelector('[data-prompt]')?.addEventListener('click',()=>{field.value='Suggest a coding exercise';field.oninput();field.focus();});
     root.querySelectorAll('[data-preview]').forEach(b=>b.onclick=async()=>{
@@ -55,8 +70,22 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     if(thread.turns.length){
       const rename=document.createElement('button');rename.className='btn';rename.textContent='Rename chat';
       root.querySelector('.chat-history').append(rename);
-      rename.onclick=()=>{const title=prompt('Conversation name',thread.title||thread.turns[0].question);
-        if(title?.trim()){thread.title=title.trim().slice(0,72);thread.renamed=true;remember(thread);paint();}};
+      rename.onclick=()=>{
+        const row=root.querySelector('[data-thread][aria-pressed="true"]');
+        if(!row)return;
+        const input=document.createElement('input');
+        input.maxLength=72;input.value=thread.title||thread.turns[0].question;
+        input.setAttribute('aria-label','Conversation name');row.replaceWith(input);
+        input.focus();input.select();rename.disabled=true;
+        let done=false;
+        function finish(commit){
+          if(done)return;done=true;
+          if(commit && input.value.trim()){thread.title=input.value.trim();thread.renamed=true;remember(thread);}
+          paint();root.querySelector('[data-thread][aria-pressed="true"]')?.focus();
+        }
+        input.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finish(e.key==='Enter');}};
+        input.onblur=()=>finish(true);
+      };
     }
     if(busy)status.textContent='Preparing a reply…';
     field.oninput=()=>{thread.draft=field.value;remember(thread);};
@@ -77,7 +106,8 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
       pendingChats.add(current.id);paint();
       try{
         const [savedCourse,savedGroup]=current.context.split('/');
-        const result=await askInstructor(savedCourse==='general'?null:savedCourse,savedGroup||null,question,history);
+        const result=await askInstructor(savedCourse==='general'?null:savedCourse,savedGroup||null,question,history,current.memory||"",current.profile||"default");
+        if(result.memory)current.memory=result.memory;
         current.turns.push({question,answer:result.answer,references:result.references,edit:result.edit});
         if(!current.renamed)current.title=result.title||current.title||question.slice(0,64);
         if(current.draft.trim()===question)current.draft='';
@@ -93,7 +123,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
     if(thread.retryMessage){status.textContent=thread.retryMessage;delete thread.retryMessage;}
   }
   // Navigation can remount the chat while its completion is in flight.
-  root._chatRefresh=event=>{if(thread.id===event.detail){paint();
+  const refresh=event=>{if(thread.id===event.detail){paint();
     if(!thread.draft && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       const body=root.querySelector('#chat-log article:last-child .reply-body');
       if(body){
@@ -104,6 +134,7 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
       }
     }
     root.querySelector('textarea').focus();}};
+  root._chatRefresh=refresh;
   paint();
 }
 window.addEventListener('teachflow-chat-update',event=>document.querySelector('#assistant-workspace')?._chatRefresh?.(event));
@@ -127,7 +158,7 @@ function bindDictation(form,field,status,busy){
       sessionStorage.setItem('teachflow.mic','yes');
     }
     recognition=new Speech();recognition.lang=navigator.language;
-    button.textContent='Stop dictation';status.textContent='Listening…';
+    recognition.onstart=()=>{button.setAttribute('aria-pressed','true');button.title='Stop dictation';button.setAttribute('aria-label',button.title);status.textContent='Listening…';};
     const observer=new MutationObserver(()=>{if(!form.isConnected)recognition?.abort();});
     observer.observe(document.body,{childList:true,subtree:true});
     recognition.onresult=e=>{
@@ -138,7 +169,7 @@ function bindDictation(form,field,status,busy){
       field.oninput();field.focus();status.textContent='Review your transcript before sending.';
     };
     recognition.onerror=e=>{status.textContent='Dictation: '+e.error+'. You can type or use Windows + H.';};
-    const reset=()=>{observer.disconnect();recognition=null;button.textContent='Dictate';if(status.textContent==='Listening…')status.textContent='';};
+    const reset=()=>{observer.disconnect();recognition=null;button.setAttribute('aria-pressed','false');button.title='Start dictation';button.setAttribute('aria-label',button.title);if(status.textContent==='Listening…')status.textContent='';};
     recognition.onend=reset;
     try{recognition.start();}catch{reset();status.textContent='Microphone unavailable. You can type or use Windows + H.';}
   };
