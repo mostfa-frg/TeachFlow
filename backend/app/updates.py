@@ -28,15 +28,6 @@ class Decision(BaseModel):
     state: Literal["accepted", "dismissed"]
 
 
-def intent(question):
-    q = question.casefold().replace("’", "'")
-    if re.search(r"\b(scout|discover|recommend|find|new)\b.*\b(open.source|libraries|frameworks|tools)\b", q):
-        return "scout"
-    if re.search(r"what(?:'s| is|’s|s) new|\b(latest|newest|deprecat\w*|breaking changes?|check for updates|track releases|new versions?|release notes)\b", q):
-        return "tracker"
-    return None
-
-
 def public_client():
     return httpx.AsyncClient(timeout=6, trust_env=False, limits=httpx.Limits(max_connections=4))
 
@@ -49,7 +40,7 @@ async def run_tools(db, course_id, mode):
     if not db.get(Course, course_id):
         raise HTTPException(404, "Course not found.")
     if os.getenv("COURSE_UPDATES_ENABLED", "").lower() != "true":
-        return dict(findings=[], warnings=["Public update checks are disabled. The owner can enable them after approving D2."], created=0)
+        return dict(findings=[], warnings=["Public update checks are disabled. The owner can enable them in the local settings."], created=0)
     packages, queries = local_targets(db, course_id)
     if not (packages if mode == "tracker" else queries):
         return dict(findings=[], warnings=["No supported technology or topic matched this course."], created=0)

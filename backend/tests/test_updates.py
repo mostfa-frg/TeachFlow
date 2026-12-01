@@ -43,9 +43,12 @@ def test_tracker_privacy_dedup_decisions_and_roadmap_isolation(client, monkeypat
         assert req.url.host == "pypi.org" and "Authorization" not in req.headers
         return httpx.Response(200, json={"info":{"version":version}})
     transport(monkeypatch, respond)
+    from test_reviews import Manual
+    monkeypatch.setattr(router, "roadmap_generator", Manual())
     r = client.post(root + "/assistant", json={"question":"What's new?", "conversation": True}).json()
-    assert r["tool"] == "tracker" and len(r["references"]) == 2
-    assert all("fetched" in ref["label"] and ref["url"].startswith("https://") for ref in r["references"])
+    assert "tool" not in r and requests == []
+    report = client.post(root+"/updates/run",json={"mode":"tracker"}).json()
+    assert len(report["findings"]) == 2
     queue = client.get(root + "/approvals").json()
     assert len(queue) == 2 and all(i["kind"] == "update" for i in queue)
     other = create_course(client,"Other")["id"]
@@ -102,7 +105,7 @@ def test_offline_empty_scope_and_general_chat(client, monkeypatch):
     assert "disabled" in client.post(root+"/updates/run",json={"mode":"tracker"}).json()["warnings"][0]
     monkeypatch.setenv("COURSE_UPDATES_ENABLED","true")
     assert "No supported" in client.post(root+"/updates/run",json={"mode":"tracker"}).json()["warnings"][0]
-    assert "Select a course" in client.post("/api/v1/assistant",json={"question":"What's new?"}).json()["answer"]
+    assert "tool" not in client.post("/api/v1/assistant",json={"question":"What's new?"}).json()
 
 
 def test_atom_npm_deprecation_timeout_and_untrusted_redirect(client,monkeypatch,tmp_path):

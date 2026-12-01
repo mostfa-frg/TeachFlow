@@ -15,7 +15,6 @@ from app.ingestion import index_legacy_exports
 from app.models import Course, InstructorGroup, Material, MaterialChunk, RoadmapVersion
 from app.review import Strict, structured
 from app.workspace import group_overview
-from app.updates import chat_updates, intent
 
 router = APIRouter(prefix="/api/v1")
 STOP = set(
@@ -158,9 +157,6 @@ async def answer(
     group = db.get(InstructorGroup, request.group_id) if request.group_id else None
     if not db.get(Course, course_id) or (request.group_id and (not group or group.course_id != course_id)):
         raise HTTPException(404, "Choose a group belonging to this course.")
-    mode = intent(request.question)
-    if mode:
-        return await chat_updates(db, course_id, mode)
     index_legacy_exports(db, course_id, settings.data_dir / "materials")
     sources = retrieve(db, course_id, group, request.question)
     if request.history and len(sources) < 10:
@@ -170,6 +166,7 @@ async def answer(
         sources = sources[:10]
     if request.conversation:
         return await converse(db, course_id, group, request, sources, generator)
+    generator = selected_generator(request.profile, generator)
     refs = {s["ref"]: s for s in sources}
     insufficient = "Insufficient evidence. Upload a relevant course material, approve a roadmap, or update this group's progress."
     # Even an unconfigured assistant can show the locally retrieved references.
@@ -223,8 +220,6 @@ class TeachingReply(Strict):
 
 @router.post("/assistant")
 async def general_chat(request: Question, generator=Depends(get_roadmap_generator)):
-    if intent(request.question):
-        return dict(answer="Select a course to check current public sources with Tracker or Scout.", references=[])
     reply = await structured(
         selected_generator(request.profile, generator), request.model_dump(exclude={"group_id", "profile"}), TeachingReply,
         "Answer naturally about any subject, including programming. Use fenced code blocks and give the conversation a short descriptive title. "
