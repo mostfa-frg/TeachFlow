@@ -1,4 +1,5 @@
 """Read instructor-reviewed public sources, using only public focus topics as queries."""
+
 import json
 import os
 import re
@@ -24,7 +25,7 @@ class TrendingLinks(HTMLParser):
             self.heading = True
         path = dict(attrs).get("href") or ""
         if self.heading and tag == "a" and re.fullmatch(r"/[\w.-]+/[\w.-]+", path):
-            self.links.append((path[1:], "https://github.com"+path))
+            self.links.append((path[1:], "https://github.com" + path))
 
     def handle_endtag(self, tag):
         if tag == "h2":
@@ -37,44 +38,70 @@ async def read_source(client, source, topics):
     if tool == "web_search":
         key = os.getenv("BRAVE_SEARCH_API_KEY")
         if not key or not topics:
-            raise ValueError("Set a public course focus topic and configure BRAVE_SEARCH_API_KEY.")
+            raise ValueError(
+                "Set a public course focus topic and configure BRAVE_SEARCH_API_KEY."
+            )
         if url != "https://api.search.brave.com/res/v1/web/search":
             raise ValueError("Review the configured search endpoint.")
-        params, headers = {"q":" ".join(topics)[:250],"count":6}, {"X-Subscription-Token":key}
-    async with client.stream("GET",url,params=params,headers=headers,follow_redirects=False) as response:
+        params, headers = {"q": " ".join(topics)[:250], "count": 6}, {
+            "X-Subscription-Token": key
+        }
+    async with client.stream(
+        "GET", url, params=params, headers=headers, follow_redirects=False
+    ) as response:
         response.raise_for_status()
         data = bytearray()
         async for part in response.aiter_bytes(32768):
             data.extend(part)
-            if len(data)>2_000_000:
+            if len(data) > 2_000_000:
                 raise ValueError("Source exceeded the size limit.")
-    if tool=="web_search":
-        records=[(r["title"],r["url"]) for r in json.loads(data).get("web",{}).get("results",[])]
-    elif tool=="github_trending":
-        parser=TrendingLinks()
+    if tool == "web_search":
+        records = [
+            (r["title"], r["url"])
+            for r in json.loads(data).get("web", {}).get("results", [])
+        ]
+    elif tool == "github_trending":
+        parser = TrendingLinks()
         parser.feed(data.decode("utf-8"))
-        records=parser.links
+        records = parser.links
     else:
         if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
             raise ValueError("Unsupported feed declaration.")
-        root=ElementTree.fromstring(data)
-        records=[]
-        for item in root.findall(".//item")+root.findall("{*}entry"):
-            link=next((el for el in item.findall("{*}link") if el.get("rel","alternate")=="alternate"),None)
+        root = ElementTree.fromstring(data)
+        records = []
+        for item in root.findall(".//item") + root.findall("{*}entry"):
+            link = next(
+                (
+                    el
+                    for el in item.findall("{*}link")
+                    if el.get("rel", "alternate") == "alternate"
+                ),
+                None,
+            )
             if link is not None:
-                records.append((item.findtext("{*}title"),link.get("href") or link.text))
-    return [dict(title=title[:200],url=link) for title,link in records if title and link and urlparse(link).scheme=="https"][:8]
+                records.append(
+                    (item.findtext("{*}title"), link.get("href") or link.text)
+                )
+    return [
+        dict(title=title[:200], url=link)
+        for title, link in records
+        if title and link and urlparse(link).scheme == "https"
+    ][:8]
 
 
 async def public_sources(tool, topics):
-    sources=[s for s in json.loads(CONFIG.read_text()) if s["enabled"] and s["tool"]==tool]
-    items,warnings=[],[]
+    sources = [
+        s for s in json.loads(CONFIG.read_text()) if s["enabled"] and s["tool"] == tool
+    ]
+    items, warnings = [], []
     if not sources:
-        return items,["No reviewed source is enabled for "+tool+"."]
+        return items, ["No reviewed source is enabled for " + tool + "."]
     async with public_client() as client:
         for source in sources:
             try:
-                items.extend(await read_source(client,source,topics))
-            except (httpx.HTTPError,ValueError,ElementTree.ParseError,KeyError):
-                warnings.append("Could not read "+source["name"]+". Check source configuration.")
-    return items,warnings
+                items.extend(await read_source(client, source, topics))
+            except (httpx.HTTPError, ValueError, ElementTree.ParseError, KeyError):
+                warnings.append(
+                    "Could not read " + source["name"] + ". Check source configuration."
+                )
+    return items, warnings

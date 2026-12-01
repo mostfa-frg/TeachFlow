@@ -149,3 +149,17 @@ def test_semantic_and_arabic_retrieval_with_lexical_fallback(client, monkeypatch
         assert len(arabic)==1 and arabic!=ids
         assert search_index.ranked_chunks(db,"other","ادارة",set())==[]
     assert len(rows)==2
+
+
+def test_chunk_failure_cleans_original_and_extracted_files(client, monkeypatch, tmp_path):
+    import pytest
+    monkeypatch.setattr(router, "settings", replace(router.settings, data_dir=tmp_path))
+    def fail(*args):
+        raise RuntimeError("Simulated chunk failure")
+    monkeypatch.setattr(router,"document_chunks",fail)
+    course=create_course(client)["id"]
+    endpoint=f"/api/v1/courses/{course}/materials"
+    with pytest.raises(RuntimeError,match="Simulated chunk failure"):
+        client.post(endpoint,files={"file":("test.txt","Hello")})
+    assert not list((tmp_path/"materials").iterdir())
+    assert client.get(endpoint).json()==[]

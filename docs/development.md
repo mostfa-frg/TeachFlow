@@ -121,7 +121,7 @@ Expand **Import automatically from a local folder** to find its
 every three seconds and imports stable copies into Approvals as manual review
 drafts. Original files stay in place. Each group's session deduplicates unchanged
 content across restarts. Use the new session folder if the approved roadmap is
-replaced. Folder imports and their follow-up drafts stay local. Check the local
+replaced. Folder polling and manual follow-up drafts run locally. Asking for live course-context assistance or suggestions can send approved review evidence, including evidence from folder imports, to the configured provider. Check the local
 server log for export errors or invalid session folders.
 
 ### Automatic topic discovery
