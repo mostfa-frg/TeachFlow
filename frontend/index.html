@@ -500,14 +500,15 @@ let generatingDraft=null;
 async function generateInBackground(d){
   d.generationKey??=crypto.randomUUID();persist();
   const base='/courses/'+d.apiCourseId+'/planning-jobs';
-  let job=await apiRequest(base,{method:'POST',headers:{'Idempotency-Key':d.generationKey}});
+  const signal=AbortSignal.timeout(15*60*1000);
+  let job=await apiRequest(base,{method:'POST',signal,headers:{'Idempotency-Key':d.generationKey}});
   const deadline=Date.now()+15*60*1000;
   while(job.status==='queued'||job.status==='running'){
     if(Date.now()>=deadline)throw new Error('Still processing. Retry to reconnect to this job.');
     if(state.draft!==d)throw new Error('Draft closed.');
     if(d.genDescription!==job.message){d.genDescription=job.message;if(state.screen==='wizard'&&state.step===4)render();}
     await new Promise(resolve=>setTimeout(resolve,1200));
-    job=await apiRequest(base+'/'+d.generationKey);
+    job=await apiRequest(base+'/'+d.generationKey,{signal});
   }
   if(job.status!=='done')throw new Error(job.message);
   return roadmapApi.read(job.roadmap_id);

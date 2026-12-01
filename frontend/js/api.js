@@ -5,6 +5,7 @@ async function apiRequest(path, options = {}) {
   try {
     response = await fetch('/api/v1' + path, options);
   } catch (cause) {
+    if (options.signal?.aborted) throw new Error('The wait timed out. Retry to reconnect to the saved job.');
     throw new Error('The browser could not reach TeachFlow. Check that the local server is running, then retry.', {cause});
   }
   if (response.headers.get('X-TeachFlow-Demo') === 'recorded') {

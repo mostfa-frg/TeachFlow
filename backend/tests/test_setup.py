@@ -121,3 +121,31 @@ def test_markdown_fenced_headings_and_overlapping_passages():
     assert all(label.startswith("Lesson") for label, _ in chunks)
     assert sum("```python\n# inside code\nprint(1)\n```" in part for _,part in chunks) == 1
     assert chunks[0][1][-200:] == chunks[1][1][:200]
+
+
+def test_semantic_and_arabic_retrieval_with_lexical_fallback(client, monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from app import search_index
+    from app.db import get_db
+    from app.main import app
+    class Vector(list):
+        def tolist(self):
+            return list(self)
+    class Encoder:
+        def encode(self,value,normalize_embeddings):
+            return Vector([1,0] if value in ("automobile","vehicle") else [0,1])
+    monkeypatch.setattr(search_index,"encoder",lambda path: Encoder())
+    monkeypatch.setattr(router,"settings",replace(router.settings,data_dir=tmp_path))
+    course=create_course(client)["id"]
+    path=f"/api/v1/courses/{course}/materials"
+    for term in ["automobile","إِدَارَة"]:
+        client.post(path,files={"file":("term.txt",term)}).raise_for_status()
+    rows=client.get(path).json()
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        ids=search_index.ranked_chunks(db,course,"vehicle",set())
+        assert len(ids)==1
+        monkeypatch.setattr(search_index,"encoder",lambda path:None)
+        arabic=search_index.ranked_chunks(db,course,"ادارة",set())
+        assert len(arabic)==1 and arabic!=ids
+        assert search_index.ranked_chunks(db,"other","ادارة",set())==[]
+    assert len(rows)==2

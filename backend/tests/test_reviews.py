@@ -87,3 +87,31 @@ def test_invalid_provider_findings_open_manual_draft(client, monkeypatch):
     result = response.json()
     assert result["mode"] == "manual" and result["state"] == "draft" and result["notice"]
     assert all(item["status"] == "unclear" for item in result["findings"])
+
+
+def test_review_reopen_delete_and_repeated_quote(client, monkeypatch):
+    class Provider:
+        async def generate_structured(self,context,schema,instructions):
+            if schema.__name__=="PackageDraft":
+                return dict.fromkeys(schema.model_fields,"Exercise")
+            return dict(findings=[dict(objective_index=i,status="covered",confidence=1,
+                evidence=[dict(snippet="loop",occurrence=2)]) for i in range(len(context["objectives"]))])
+    course,_,rid=setup_graph(client,monkeypatch)
+    s=client.post("/api/v1/roadmaps/"+rid+"/approve").json()["sessions"][0]
+    group=client.post(f"/api/v1/courses/{course}/groups",json={"name":"Monday"}).json()
+    monkeypatch.setattr(router,"roadmap_generator",Provider())
+    review=client.post(f"/api/v1/groups/{group['id']}/sessions/{s['id']}/reviews",
+        files={"file":("lesson.txt","loop again loop")}).json()
+    assert review["findings"][0]["evidence"][0]["start"]==11
+    path="/api/v1/reviews/"+review["id"]
+    client.post(path+"/approve",json={"findings":review["findings"]}).raise_for_status()
+    bundle=client.post(path+"/package").json()
+    package="/api/v1/packages/"+bundle["id"]
+    for key in bundle["items"]:
+        client.put(package+"/items/"+key,json={"approve":True,"text":"Exercise"}).raise_for_status()
+    assert client.post(package+"/reopen").json()["state"]=="draft"
+    assert client.post(path+"/reopen").json()["state"]=="draft"
+    assert client.put(package+"/items/recap",json={"approve":True,"text":"Exercise"}).status_code==409
+    assert client.delete(package).status_code==204
+    assert client.delete(path).status_code==204
+    assert client.get(package).status_code==404

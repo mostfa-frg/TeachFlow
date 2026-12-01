@@ -94,7 +94,7 @@ For the following update routes, the base is `/api/v1/courses/{course_id}`.
 | `GET /updates` | Lists saved findings and decisions for this course. |
 | `PUT /updates/{finding_id}` | Body `{"state":"accepted"}` or `{"state":"dismissed"}`. Repeating the same decision is idempotent. A conflicting decision returns 409. |
 | `GET /approvals`, `GET /history` | Includes pending findings and recorded decisions respectively, with their evidence and source dates. |
-| `POST /assistant` | Course update questions such as “What's new?” use Tracker, and “Discover open-source tools” uses Scout. Both paths bypass the chat model for updates. |
+| `POST /assistant` | Ordinary questions stay in chat. The explicit update buttons run Tracker or Scout. With public sources enabled for the current question, the assistant can request a reviewed read-only search tool. |
 
 Tracker recognizes technologies in a fixed catalog from local material text and
 approved topic titles. It reports observed versions or tags, npm deprecation

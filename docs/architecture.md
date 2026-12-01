@@ -10,7 +10,7 @@ TeachFlow is a single FastAPI modular monolith. The browser prototype is served 
 4. Review with `GET /api/v1/roadmaps/{roadmap_id}` and optionally replace a draft with a validated edit using `PUT`.
 5. Explicitly activate the draft with `POST /api/v1/roadmaps/{roadmap_id}/approve`. Approval supersedes the former approved version in a database transaction.
 
-The provider consumes untrusted material as evidence only; it has no tools or authority to mutate application state. Missing provider configuration fails clearly instead of synthesizing a roadmap. A request idempotency key prevents duplicate versions when a caller safely retries.
+The assistant can request a bounded read-only tool. The server controls its execution and treats material, conversation history, memory and tool output as untrusted. Instructors approve changes before they affect a course. Missing provider configuration fails clearly instead of synthesizing a roadmap. A request idempotency key prevents duplicate versions when a caller safely retries.
 
 The course-setup wizard now calls the API for course/group persistence, material uploads, generation, draft editing, and approval. Existing sample-course exploration and some non-core dashboard/navigation behavior remain browser-local.
 
