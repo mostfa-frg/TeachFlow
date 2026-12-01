@@ -352,7 +352,8 @@ class AIRun(Base):
 
 class UpdateFinding(Base):
     __tablename__ = "update_findings"
-    __table_args__ = (UniqueConstraint("course_id", "fingerprint"),)
+    __table_args__ = (UniqueConstraint("course_id", "fingerprint"), Index("ix_suggestions_course_status","course_id","state","decided_at"))
+    proposal: Mapped[dict | None] = mapped_column(JSON)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
     fingerprint: Mapped[str] = mapped_column(String(64))

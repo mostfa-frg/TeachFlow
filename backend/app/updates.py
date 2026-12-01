@@ -33,7 +33,7 @@ def public_client():
 
 
 def view(row):
-    return {k: getattr(row, k) for k in ("id", "kind", "title", "evidence", "source_url", "fetched_at", "state")}
+    return {k: getattr(row, k) for k in ("id", "kind", "title", "evidence", "source_url", "fetched_at", "state", "proposal", "decided_at")}
 
 
 async def run_tools(db, course_id, mode):
@@ -87,12 +87,15 @@ def list_findings(course_id: str, db: Session = Depends(get_db)):
 @router.put("/updates/{finding_id}")
 def decide(course_id: str, finding_id: str, decision: Decision, db: Session = Depends(get_db)):
     query = db.query(UpdateFinding).filter_by(course_id=course_id, id=finding_id)
-    query.filter_by(state="pending").update({"state": decision.state, "decided_at": now_utc()})
+    changed = query.filter_by(state="pending").update({"state": decision.state, "decided_at": now_utc()})
     row = query.one_or_none()
     if not row:
         raise HTTPException(404, "Finding not found in this course.")
     if row.state != decision.state:
         raise HTTPException(409, "This finding has already been reviewed.")
+    if changed and decision.state == "accepted" and row.proposal:
+        from app.suggestions import apply_small_edit
+        apply_small_edit(db,row)
     db.commit()
     return view(row)
 
