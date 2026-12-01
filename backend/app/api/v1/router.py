@@ -332,7 +332,7 @@ def upload_material(
             extracted, partial = extract_document(destination, extension)
             if not extracted.strip():
                 processing_state = "empty"
-                error_message = "No extractable text was found. For a scanned PDF, supply a text export."
+                error_message = "No extractable text was found. A scanned PDF needs OCR; supply a text export."
                 destination.unlink(missing_ok=True)
             else:
                 extracted_name = f"{ident}.extracted.txt"
@@ -364,11 +364,11 @@ def upload_material(
         status=processing_state,
         error_message=error_message,
     )
-    if extracted_name:
-        material.chunks = [MaterialChunk(position=i, locator=loc, text=part)
-                           for i,(loc,part) in enumerate(document_chunks(extracted, extension))]
-    db.add(material)
     try:
+        if extracted_name:
+            material.chunks = [MaterialChunk(position=i, locator=loc, text=part)
+                               for i,(loc,part) in enumerate(document_chunks(extracted, extension))]
+        db.add(material)
         db.commit()
     except Exception:
         db.rollback()

@@ -18,6 +18,8 @@ class Base(DeclarativeBase):
 @event.listens_for(Engine, "connect")
 def enable_foreign_keys(connection, _record):
     if isinstance(connection, sqlite3.Connection):
+        connection.execute("PRAGMA busy_timeout=5000")
+        connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA foreign_keys=ON")
 
 

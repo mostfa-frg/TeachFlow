@@ -34,7 +34,7 @@ function coursePayload(draft) {
     description: draft.description || null,
     learner_level: draft.learnerLevel?.toLowerCase().split('/')[0].trim() || null,
     ...(draft.focusTopics !== undefined && {focus_topics: draft.focusTopics.split(',').map(s => s.trim()).filter(Boolean)}),
-    learning_goals: draft.learningGoals.split(/[\n,]/).map(s => s.trim()).filter(Boolean)
+    learning_goals: draft.learningGoals.split('\n').map(s => s.trim()).filter(Boolean)
   };
 }
 

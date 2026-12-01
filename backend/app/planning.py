@@ -1,5 +1,7 @@
 """Durable generation for the single-process local instructor workspace."""
+import logging
 import hashlib
+from app.core.config import settings
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -63,7 +65,7 @@ class Planner:
         for chunk in context["chunks"]:
             groups.setdefault(chunk["material_id"], []).append(chunk)
         sources = {c["id"]: c["material_id"] for c in context["chunks"]}
-        batches = [batch for chunks in groups.values() for batch in passage_batches(chunks, 8000)]
+        batches = [batch for chunks in groups.values() for batch in passage_batches(chunks, settings.roadmap_batch_bytes)]
         outlines = []
         for i, batch in enumerate(batches, 1):
             key = hashlib.sha256(json.dumps(batch, sort_keys=True).encode()).hexdigest()
@@ -116,6 +118,7 @@ def run(key, generator):
                 result = domain.generate_roadmap(job.course_id, key, db, generator)
                 job.status, job.roadmap_id, job.message = "done",result.id,"Ready for review"
             except Exception as exc:
+                logging.getLogger(__name__).exception("Planning job %s failed", job.id)
                 db.rollback()
                 job.status = "failed"
                 job.message = exc.detail if isinstance(exc, HTTPException) else "Generation interrupted. Resume the job to retry."
