@@ -95,6 +95,8 @@ def apply_small_edit(db,row):
     if not target or target.roadmap_version_id!=data["version"] or target.roadmap_version.state!="approved" or target.roadmap_version.course_id!=row.course_id:
         raise HTTPException(409,"The roadmap changed. Generate a fresh suggestion.")
     if data["action"]=="append_content":
+        if len(target.description)+len(data["content"])+2 > 4000:
+            raise HTTPException(409,"This addition exceeds the session description limit. Request a shorter suggestion.")
         target.description += "\n\n"+data["content"]
         return
     sessions=target.roadmap_version.sessions

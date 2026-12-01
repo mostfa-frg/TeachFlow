@@ -34,6 +34,13 @@ class Replay:
         return RoadmapProposal.model_validate(data)
 
     async def generate_structured(self, context, schema, instructions):
+        if schema.__name__ == "Proposals":
+            sessions = context["course"]["sessions"]
+            if not sessions:
+                return schema(proposals=[])
+            return schema(proposals=[dict(action="append_content",session_id=sessions[0]["id"],
+                title="Trace one worked example",reason="Connect the session goal to an observable task.",
+                content="Ask the group to trace the example before running it.",source=next(iter(context["sources"])))])
         if schema.__name__ == "ConversationReply":
             quote = recorded("assistant")["citations"][0]["quote"]
             source = next((s for s in context["sources"] if quote in s["text"]), None)

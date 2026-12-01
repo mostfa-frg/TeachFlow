@@ -88,6 +88,8 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     if(root.isConnected)restoreFields(body,mountedPage);
     recordActions(record,"review",showReview);
     const transcript = body.querySelector('pre');
+    // HTML parsing normalizes CRLF. Restore the stored text before computing offsets.
+    transcript.textContent = review.transcript;
     let selectedRange;
     transcript.onmouseup = transcript.onkeyup = () => {
       const selection = window.getSelection();
