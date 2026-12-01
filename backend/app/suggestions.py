@@ -70,6 +70,8 @@ async def generate(course_id: str, db: Session=Depends(get_db), generator=Depend
         if scoped and item.session_id not in session_ids:
             raise HTTPException(502,"Suggestion referenced an unknown session.")
         payload=item.model_dump()
+        if scoped:
+            payload["target_title"] = next(s["title"] for s in context["sessions"] if s["id"]==item.session_id)
         payload["version"]=plan.id if scoped else None
         findings.append(dict(key=item.model_dump_json()+str(payload["version"]),kind="technology" if item.action=="technology" else "plan",
                              title=item.title,evidence=item.reason,source_url=item.source,fetched_at=now_utc().isoformat(),
