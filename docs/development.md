@@ -112,9 +112,7 @@ Public calls use fixed endpoints, bounded reads and no redirects.
 
 The transcript review upload endpoint accepts UTF-8 TXT, MD, VTT and SRT up to
 100 KB. VTT and SRT preserve the original body and expose cue ranges and
-timestamps in review detail. Uploaded subtitles and their follow-up drafts stay
-local. The existing TXT and MD upload behavior uses the configured review
-provider when available.
+timestamps in review detail. Uploaded TXT, MD, VTT and SRT transcripts are sent to the configured provider for live analysis. Follow-up generation sends the approved findings.
 
 For automatic imports, open **Session transcripts** on an approved session.
 Expand **Import automatically from a local folder** to find its

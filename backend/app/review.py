@@ -166,16 +166,16 @@ async def upload_review(
     generated = None
     notice = ""
     goals = objectives(session)
-    if Path(filename).suffix.lower() not in SUBTITLE_FORMATS:
-        try:
-            generated = await structured(
-                generator, dict(objectives=goals, transcript=transcript), Coverage,
-                "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
-            )
-        except HTTPException as exc:
-            if exc.status_code != 502:
-                raise
-            notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
+    try:
+        generated = await structured(
+            generator, dict(objectives=goals, transcript=transcript), Coverage,
+            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
+        )
+    except HTTPException as exc:
+        if exc.status_code != 502:
+            raise
+        notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
+
 
     # Serialize the final check and write after the potentially slow network call.
     db.rollback()
@@ -276,7 +276,7 @@ async def create_package(
     if existing:
         return package_json(existing)
     generated = None
-    if not row.import_key and Path(row.filename).suffix.lower() not in SUBTITLE_FORMATS:
+    if not row.import_key:
         session = db.get(TeachingSession, row.session_id)
         generated = await structured(
             generator,

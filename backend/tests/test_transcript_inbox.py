@@ -31,7 +31,14 @@ def transcript_route(client, monkeypatch):
     ("srt", "1\r\n00:00:01,000 --> 00:00:04,000\r\nشرح Functions\r\n", "00:00:01,000"),
 ])
 def test_upload_and_review_timestamp_offsets(client, transcript_route, extension, subtitle, start, monkeypatch):
-    monkeypatch.setattr(router, "roadmap_generator", DisallowProvider())
+    calls = []
+    class SubtitleProvider:
+        async def generate_structured(self, context, schema, instructions):
+            calls.append(schema.__name__)
+            if schema.__name__ == "Coverage":
+                return {"findings": [dict(objective_index=i,status="unclear",confidence=0,evidence=[]) for i in range(len(context["objectives"]))]}
+            return dict.fromkeys(schema.model_fields, "Practice functions")
+    monkeypatch.setattr(router, "roadmap_generator", SubtitleProvider())
     url, _, _, _ = transcript_route
     response = client.post(url, files={"file": (f"lesson.{extension}", subtitle)})
     assert response.status_code == 201, response.text
@@ -43,7 +50,8 @@ def test_upload_and_review_timestamp_offsets(client, transcript_route, extension
     review_url = "/api/v1/reviews/" + review["id"]
     assert client.get(review_url).json()["cues"] == [cue]
     client.post(review_url + "/approve").raise_for_status()
-    assert client.post(review_url + "/package").json()["mode"] == "manual"
+    assert client.post(review_url + "/package").json()["mode"] == "ai"
+    assert calls == ["Coverage", "PackageDraft"]
     assert client.post(url, files={"file": (f"invalid.{extension}", "just text")}).status_code == 422
     assert client.post(url, files={"file": (f"large.{extension}", b"a" * 100_001)}).status_code == 413
 
