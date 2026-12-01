@@ -1,4 +1,4 @@
-function suggestionSource(url) {
+function suggestionSource(url, escapeHtml) {
   try {
     const link = new URL(url, location.origin);
     if (link.protocol !== 'https:' && link.origin !== location.origin) return '';
@@ -6,7 +6,7 @@ function suggestionSource(url) {
   } catch { return ''; }
 }
 
-function suggestionCard(row, courseId) {
+function suggestionCard(row, courseId, escapeHtml) {
   const p = row.proposal;
   const kind = row.tool || row.kind;
   const status = row.state === 'accepted' ? 'approved' : row.state;
@@ -16,20 +16,20 @@ function suggestionCard(row, courseId) {
   return `<article class="group" data-update-course="${escapeHtml(courseId)}" data-finding="${escapeHtml(row.id)}">
     <h3>${escapeHtml(row.title)}</h3><p>${kind==='plan'?'Plan improvement':'New technology'} · ${escapeHtml(status)}</p>
     <p>${escapeHtml(row.evidence)}</p>${edit?`<p>${action} ${escapeHtml(p.target_title || p.session_id)}</p>`:''}
-    ${p?`<p>${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url)}</p>${decision}<p role="status"></p></article>`;
+    ${p?`<p>${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url,escapeHtml)}</p>${decision}<p role="status"></p></article>`;
 }
 
-function suggestionsPage(course) {
+function suggestionsPage(course,escapeHtml) {
   if (!course) return '<h1>Suggestions</h1><p>Select a course first.</p>';
   const rows = course.suggestions || [];
-  const cards = items => items.map(r=>suggestionCard(r,course.id)).join('');
+  const cards = items => items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('');
   return `<section><h1>Suggestions</h1><button class="btn" data-action="generate-suggestions">Generate suggestions</button>
     <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending'))||'<p>No pending suggestions.</p>'}
     <h2>Later</h2>${cards(rows.filter(r=>r.state==='later'))||'<p>No ideas saved for later.</p>'}
     <h2>Decisions</h2>${cards(rows.filter(r=>['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</section>`;
 }
 
-function latestSuggestions(course) {
+function latestSuggestions(course,escapeHtml) {
   const approved = (course.suggestions||[]).filter(r=>r.state==='accepted')
     .sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,3);
   return `<section class="panel"><h2>Latest approved suggestions</h2>${approved.length?`<ul>${approved.map(r=>`<li>${escapeHtml(r.title)}</li>`).join('')}</ul>`:'<p>No approved suggestions yet.</p>'}<button class="btn" data-action="suggestions">View suggestions</button></section>`;
