@@ -102,6 +102,7 @@ def review_json(row, db):
         id=row.id,
         group_id=row.group_id,
         session_id=row.session_id,
+        created_at=row.created_at,
         title=session.title,
         objectives=objectives(session),
         filename=row.filename,
@@ -117,6 +118,7 @@ def package_json(row):
     return dict(
         id=row.id,
         review_id=row.review_id,
+        created_at=row.created_at,
         mode=row.mode,
         state=row.state,
         items=row.items,
@@ -151,17 +153,44 @@ async def upload_review(
     _, session = group_session(db, group_id, session_id)
     filename = Path(file.filename or "").name
     transcript = decode_transcript(filename, await file.read(100_001))
-    goals = objectives(session)
+    lookup = select(SessionReview).filter_by(
+        group_id=group_id, session_id=session_id, transcript=transcript
+    ).order_by(SessionReview.created_at, SessionReview.id).limit(1)
+
+    def existing_response(row):
+        return {**review_json(row, db), "notice": "This transcript already has a review. Opened the existing review."}
+
+    existing = db.scalar(lookup)
+    if existing:
+        return existing_response(existing)
     generated = None
+    notice = ""
+    goals = objectives(session)
     if Path(filename).suffix.lower() not in SUBTITLE_FORMATS:
-        generated = await structured(
-            generator,
-            dict(objectives=goals, transcript=transcript),
-            Coverage,
-            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
-        )
-    row = save_transcript(db, group_id, session, filename, transcript, generated)
-    return review_json(row, db)
+        try:
+            generated = await structured(
+                generator, dict(objectives=goals, transcript=transcript), Coverage,
+                "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
+            )
+        except HTTPException as exc:
+            if exc.status_code != 502:
+                raise
+            notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
+
+    # Serialize the final check and write after the potentially slow network call.
+    db.rollback()
+    begin_edit(db)
+    existing = db.scalar(lookup)
+    if existing:
+        return existing_response(existing)
+    try:
+        row = save_transcript(db, group_id, session, filename, transcript, generated)
+    except HTTPException as exc:
+        if exc.status_code != 502 or generated is None:
+            raise
+        row = save_transcript(db, group_id, session, filename, transcript)
+        notice = "The proposed findings did not match the session objectives. Review this manual draft."
+    return {**review_json(row, db), "notice": notice}
 
 
 def save_transcript(db, group_id, session, filename, transcript, generated=None, import_key=None):

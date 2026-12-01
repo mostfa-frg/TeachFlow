@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workflow timing · TeachFlow</title>
+<style>body{font:1rem/1.5 system-ui;margin:3vw;max-width:65rem}td,th{padding:.5rem;text-align:left}input{width:7em}main{overflow:auto}</style>
+<main><a href="/">Back to TeachFlow</a><h1>Workflow timing</h1>
+<p>Elapsed time includes waiting, edits and breaks. Each row uses up to 100 completed samples from this browser. Enter a measured manual duration for the same task and inputs to compare seconds saved.</p>
+<table><thead><tr><th>Workflow</th><th>Samples</th><th>Median seconds</th><th>Manual seconds</th><th>Seconds saved</th></tr></thead><tbody></tbody></table></main>
+<script src="/js/timing.js"></script><script>
+for (const label of workflowTiming.labels) {
+  const values = workflowTiming.samples(label).sort((a,b) => a-b);
+  const middle = Math.floor(values.length / 2);
+  const median = values.length % 2 ? values[middle] : (values[middle-1] + values[middle]) / 2;
+  const row = document.querySelector('tbody').insertRow();
+  for (const value of [label, values.length, values.length ? median.toFixed(1) : '—']) row.insertCell().textContent = value;
+  const input = document.createElement('input');
+  input.type = 'number'; input.min = '0'; input.step = 'any';
+  input.setAttribute('aria-label', label + ' manual seconds');
+  row.insertCell().append(input);
+  const difference = row.insertCell();
+  difference.textContent = '—';
+  input.oninput = () => {
+    difference.textContent = values.length && input.value !== '' && input.validity.valid
+      ? (input.valueAsNumber - median).toFixed(1) : '—';
+  };
+}
+</script></html>

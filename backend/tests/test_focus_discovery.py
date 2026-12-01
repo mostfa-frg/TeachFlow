@@ -41,6 +41,7 @@ def test_setup_and_later_groups_trigger_without_click(client, monkeypatch):
         assert any('"digital art"' in q for q in requested)
         result = client.get(base + "/discovery").json()
         assert result["state"] == "done"
+        assert result["last_run"]["at"] > 0 and "matching resources" in result["last_run"]["message"]
         assert [row["source_url"] for row in result["findings"]] == ["https://github.com/example/lesson"]
         client.post(base + "/groups", json={"name": "Cohort C"}).raise_for_status()
         assert run() and not run()

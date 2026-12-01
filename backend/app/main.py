@@ -59,6 +59,11 @@ async def prototype() -> FileResponse:
     )
 
 
+@app.get("/timing", include_in_schema=False)
+async def workflow_timing() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parents[2] / "frontend" / "timing.html")
+
+
 @app.get("/assets/teachflow-logo.svg", include_in_schema=False)
 async def teachflow_logo() -> FileResponse:
     return FileResponse(

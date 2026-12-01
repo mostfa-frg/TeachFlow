@@ -62,8 +62,12 @@ async def process_one(factory=SessionLocal):
         db.commit()
         async with updates.public_client() as client:
             rows, warnings = await collect("scout", [], queries, client, focus_search=True)
-        updates.save_findings(db, event.course_id, "scout", rows, warnings)
-        event.message = " ".join(warnings) if warnings else "Discovery complete."
+        report = updates.save_findings(db, event.course_id, "scout", rows, warnings)
+        event.checked_at = time.time()
+        count = len(report["findings"])
+        event.message = " ".join(warnings) if warnings else (
+            f"Found {count} matching resources." if count else "No matching resources found."
+        )
         event.state = "queued" if warnings and event.attempts < 3 else "partial" if warnings else "done"
         event.available_at = time.time() + (60 * event.attempts if event.state == "queued" else 0)
         db.commit()
@@ -97,8 +101,12 @@ def widget(course_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Course not found.")
     event = db.scalar(select(DiscoveryEvent).filter_by(course_id=course_id)
                       .order_by(DiscoveryEvent.available_at.desc()).limit(1))
+    last_run = db.scalar(select(DiscoveryEvent).filter_by(course_id=course_id)
+                         .where(DiscoveryEvent.checked_at.is_not(None))
+                         .order_by(DiscoveryEvent.checked_at.desc()).limit(1))
     findings = db.scalars(select(UpdateFinding).filter_by(course_id=course_id, kind="scout")
                           .where(UpdateFinding.state != "dismissed").order_by(UpdateFinding.fetched_at.desc()).limit(8))
     return dict(focus_topics=course.focus_topics, state=event.state if enabled() and event else
                 "waiting" if enabled() else "disabled", message=event.message if event else "",
+                last_run=dict(at=last_run.checked_at, message=last_run.message) if last_run else None,
                 findings=[updates.view(row) for row in findings])

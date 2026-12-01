@@ -19,6 +19,9 @@ function mountReview(root, route, escape, reportFailure, changed) {
       status.append(retry);
     } finally { body.inert = false; }
   }
+  // SQLite returns UTC timestamps without an offset.
+  const createdTime = record => Date.parse(record.created_at && /(?:Z|[+-]\d\d:\d\d)$/.test(record.created_at)
+    ? record.created_at : record.created_at + 'Z');
   const modeLabel = mode => mode==='manual' ? 'Manual review draft' : 'AI-generated proposal';
   async function list() {
     const rows = await reviewApi.list(route.group,route.session);
@@ -47,6 +50,7 @@ function mountReview(root, route, escape, reportFailure, changed) {
     body.dataset.record='review/'+record.id;
     const locked = review.state==='approved';
     body.innerHTML = `<h2>${escape(review.title)} · transcript review</h2><p>${modeLabel(review.mode)} · ${escape(review.state)}</p>
+      ${review.notice ? `<p role="status">${escape(review.notice)}</p>` : ''}
       <details><summary>Transcript · ${escape(review.filename)}</summary><pre style="white-space:pre-wrap">${escape(review.transcript)}</pre></details>
       ${review.findings.map(f=>`<fieldset class="group" data-index="${f.objective_index}" ${locked?'disabled':''}><legend>${escape(review.objectives[f.objective_index])}</legend>
       <label>Coverage<select name="status">${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
@@ -67,6 +71,7 @@ function mountReview(root, route, escape, reportFailure, changed) {
       });
       const saved=await reviewApi.save(review.id,findings);
       showReview(approve ? await reviewApi.approve(saved.id) : saved);
+      if (approve) workflowTiming.finish('Transcript review', createdTime(review));
       await changed();
     }
     if (locked) body.querySelector('#package').onclick=()=>perform('Could not open the follow-up package', async()=>{showPackage(await reviewApi.draft(review.id));await changed();});
@@ -88,7 +93,9 @@ function mountReview(root, route, escape, reportFailure, changed) {
       const section=button.closest('[data-item]'), key=section.dataset.item, text=section.querySelector('textarea').value;
       if (button.hasAttribute('data-copy')) { await navigator.clipboard.writeText(text); return; }
       const pending=Object.fromEntries([...body.querySelectorAll('[data-item]')].filter(s=>s!==section).map(s=>[s.dataset.item,s.querySelector('textarea').value]));
-      showPackage(await reviewApi.item(bundle.id,key,text,button.hasAttribute('data-approve')),pending);
+      const updated = await reviewApi.item(bundle.id,key,text,button.hasAttribute('data-approve'));
+      if (bundle.state !== 'approved' && updated.state === 'approved') workflowTiming.finish('Package approval', createdTime(updated));
+      showPackage(updated,pending);
       await changed();
     }));
   }
