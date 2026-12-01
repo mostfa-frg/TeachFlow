@@ -11,7 +11,7 @@ from app.api.v1.router import get_roadmap_generator
 from app.providers import configured_profiles
 from app.core.config import settings
 from app.db import get_db
-from app.ingestion import index_legacy_exports
+from app.search_index import ranked_chunks
 from app.models import Course, InstructorGroup, Material, MaterialChunk, RoadmapVersion
 from app.review import Strict, structured
 from app.workspace import group_overview
@@ -90,18 +90,12 @@ def retrieve(db, course_id, group, question):
         if overlap:
             ranked.append((overlap, dict(ref=ref, kind=kind, label=label, text=text)))
 
-    chunks = db.execute(
-        select(MaterialChunk, Material.filename)
-        .join(Material)
-        .where(Material.course_id == course_id)
-    )
+    keys = ranked_chunks(db, course_id, question, STOP)
+    chunks = db.execute(select(MaterialChunk, Material.filename).join(Material)
+                        .where(Material.course_id == course_id, MaterialChunk.id.in_(keys)))
     for chunk, filename in chunks:
-        add(
-            "chunk:" + chunk.id,
-            "material",
-            filename + " · " + chunk.locator,
-            chunk.text,
-        )
+        ranked.append((1 + 1/(1+keys.index(chunk.id)), dict(ref="chunk:"+chunk.id, kind="material",
+                       label=filename+" · "+chunk.locator, text=chunk.text[:1800])))
     if plan and group:
         overview = group_overview(db, group.id)
         for row in overview["sessions"]:
@@ -157,7 +151,6 @@ async def answer(
     group = db.get(InstructorGroup, request.group_id) if request.group_id else None
     if not db.get(Course, course_id) or (request.group_id and (not group or group.course_id != course_id)):
         raise HTTPException(404, "Choose a group belonging to this course.")
-    index_legacy_exports(db, course_id, settings.data_dir / "materials")
     sources = retrieve(db, course_id, group, request.question)
     if request.history and len(sources) < 10:
         seen = {s["ref"] for s in sources}

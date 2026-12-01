@@ -9,6 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
+from app.search_index import normalize, embedding, create_index
 
 
 class Base(DeclarativeBase):
@@ -18,9 +19,23 @@ class Base(DeclarativeBase):
 @event.listens_for(Engine, "connect")
 def enable_foreign_keys(connection, _record):
     if isinstance(connection, sqlite3.Connection):
+        connection.create_function("tf_normalize", 1, normalize, deterministic=True)
+        connection.create_function("tf_embedding", 1, embedding)
         connection.execute("PRAGMA busy_timeout=5000")
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA foreign_keys=ON")
+
+
+@event.listens_for(Base.metadata, "after_create")
+def create_search_tables(metadata, connection, **kwargs):
+    if connection.dialect.name == "sqlite" and not connection.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE name='chunk_search'").first():
+        create_index(connection)
+
+@event.listens_for(Base.metadata, "before_drop")
+def drop_search_tables(metadata, connection, **kwargs):
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("DROP TRIGGER IF EXISTS search_delete")
+        connection.exec_driver_sql("DROP TABLE IF EXISTS chunk_search")
 
 
 if settings.database_url.startswith("sqlite"):
