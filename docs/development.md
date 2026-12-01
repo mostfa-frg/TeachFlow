@@ -82,7 +82,7 @@ from `backend/`. The root `.env.example` already uses its canonical name.
 
 | Environment variable | Purpose |
 | --- | --- |
-| `COURSE_UPDATES_ENABLED` | Defaults to false. Set to true and restart after the owner approves D2 to allow public source checks. |
+| `COURSE_UPDATES_ENABLED` | Defaults to false. Set to true and restart to enable the explicit tracker and scout checks. |
 | `GITHUB_TOKEN` | Optional token for authenticated reads of public GitHub REST data. Keep it in the root `.env`. |
 | `TRANSCRIPT_WATCH_DIR` | Optional path to an existing local folder. An empty value disables polling. Use an absolute path, especially on Windows. |
 

@@ -100,3 +100,10 @@ Automatic discovery passed the full offline verification (79 backend tests, 22 f
 tests, fresh SQLite migration and schema comparison). A Chromium smoke test saved .NET
 in the dashboard, created a standalone group and observed the widget populate from a
 mock GitHub response while the real background worker ran. Live GitHub was not tested.
+
+
+## Instructor workflow and Suggestions verification, 1 December 2026
+
+The feature branch passed 89 backend tests and 22 frontend tests. The Chromium walkthrough exercised generating a suggestion, inspecting the proposed edit, approving it and seeing it on the dashboard. The independent graph browser check verified edit, approval and refresh. SQLite migrated to revision `0015_deleted_imports` and Alembic reported no pending schema operations.
+
+The assistant and Suggestions workflow tests used recorded provider responses. Public-source adapter tests used simulated HTTP responses. Retrieval tests exercised SQLite FTS5 and a deterministic embedding encoder. Live model quality, third-party feed availability and PostgreSQL operation were outside these checks.
