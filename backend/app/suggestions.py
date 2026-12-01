@@ -55,6 +55,14 @@ async def generate(course_id: str, db: Session=Depends(get_db), generator=Depend
     sources = {"/api/v1/courses/"+quote(course_id):course.name}
     for row in db.scalars(select(UpdateFinding).filter_by(course_id=course_id).where(UpdateFinding.state!="dismissed").order_by(UpdateFinding.fetched_at.desc()).limit(30)):
         sources[row.source_url] = row.title
+    from app.source_tools import public_sources
+    from fastapi.encoders import jsonable_encoder
+    warnings=[]
+    for tool in ("github_trending","tech_blogs","web_search"):
+        articles,issues=await public_sources(tool,course.focus_topics)
+        sources.update({i["url"]:i["title"] for i in articles})
+        warnings.extend(issues)
+    context=jsonable_encoder(context)
     session_ids = {row["id"] for row in context["sessions"]}
     result = await structured(generator,dict(course=context,sources=sources),Proposals,
         "Propose relevant instructor-reviewed improvements. Cite exactly one supplied source URL. "
@@ -76,7 +84,7 @@ async def generate(course_id: str, db: Session=Depends(get_db), generator=Depend
         findings.append(dict(key=item.model_dump_json()+str(payload["version"]),kind="technology" if item.action=="technology" else "plan",
                              title=item.title,evidence=item.reason,source_url=item.source,fetched_at=now_utc().isoformat(),
                              proposal=payload,state="later" if item.action=="later" else "pending"))
-    return save_findings(db,course_id,"suggestions",findings,[])
+    return save_findings(db,course_id,"suggestions",findings,warnings)
 
 
 def apply_small_edit(db,row):
