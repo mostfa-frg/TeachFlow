@@ -45,6 +45,33 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     return match ? match.start_time + ' · ' : '';
   }
 
+  function recordActions(record, kind, show) {
+    const area = document.createElement('div');
+    body.append(area);
+    const path = '/'+kind+'s/'+record.id;
+    for (const action of ['Reopen','Delete']) {
+      if (action==='Reopen' && record.state!=='approved') continue;
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.textContent = action+' '+kind;
+      area.append(button);
+      button.onclick = () => perform(button.textContent,async()=>{
+        const detail = kind==='review' ? ' and its follow-up package' : '';
+        if (!window.confirm(action+' this '+kind+detail+'?')) return;
+        if (action==='Reopen') show(await apiRequest(path+'/reopen',{method:'POST'}));
+        else {
+          await apiRequest(path,{method:'DELETE'});
+          body.replaceChildren();
+          status.textContent='';
+          if (kind==='package') showReview(await reviewApi.read(record.review_id));
+          else if (route.group && route.session) await list();
+          else body.textContent='Review deleted.';
+        }
+        await changed();
+      });
+    }
+  }
+
   function showReview(record) {
     review = record;
     body.dataset.record='review/'+record.id;
@@ -59,6 +86,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
       ${locked?'':`<label><input type="checkbox" name="confirmed"> Confirm this finding</label><button type="button" data-attach>Attach selected transcript text</button><label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
       ${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save findings</button> <button class="btn primary" id="approve-review">Approve findings</button>'}`;
     if(root.isConnected)restoreFields(body,mountedPage);
+    recordActions(record,"review",showReview);
     const transcript = body.querySelector('pre');
     let selectedRange;
     transcript.onmouseup = transcript.onkeyup = () => {
@@ -114,6 +142,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
         <textarea ${item.state==='approved'?'readonly':''}>${escapeHtml(unsaved[key]??item.text)}</textarea></label>
         ${item.state==='approved'?'<button class="btn" data-copy>Copy</button>':'<button class="btn" data-save>Save draft</button> <button class="btn primary" data-approve>Approve item</button>'}</section>`).join('');
     if(root.isConnected)restoreFields(body,mountedPage);
+    recordActions(record,'package',showPackage);
     body.querySelectorAll('[data-item] button').forEach(button=>button.onclick=()=>perform(button.hasAttribute('data-copy')?'Could not copy the item':button.hasAttribute('data-approve')?'Could not approve the item':'Could not save the item', async()=>{
       const section=button.closest('[data-item]'), key=section.dataset.item, text=section.querySelector('textarea').value;
       if (button.hasAttribute('data-copy')) { await navigator.clipboard.writeText(text); return; }

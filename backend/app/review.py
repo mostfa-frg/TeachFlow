@@ -34,6 +34,7 @@ class Strict(BaseModel):
 class Evidence(Strict):
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, gt=0)
+    occurrence: int = Field(default=1, ge=1, le=100000)
     snippet: str = Field(min_length=1, max_length=2000)
 
 
@@ -169,7 +170,7 @@ async def upload_review(
     try:
         generated = await structured(
             generator, dict(objectives=goals, transcript=transcript), Coverage,
-            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
+            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
         )
     except HTTPException as exc:
         if exc.status_code != 502:
@@ -199,7 +200,11 @@ def save_transcript(db, group_id, session, filename, transcript, generated=None,
         for finding in generated.findings:
             located = []
             for quote in finding.evidence:
-                start = transcript.find(quote.snippet)
+                start = -len(quote.snippet)
+                for _ in range(quote.occurrence):
+                    start = transcript.find(quote.snippet, start + len(quote.snippet))
+                    if start < 0:
+                        break
                 if start >= 0:
                     quote.start, quote.end = start, start + len(quote.snippet)
                     located.append(quote)
@@ -330,6 +335,8 @@ def edit_item(key: str, item: str, request: ItemEdit, db: Session = Depends(get_
     if request.approve and not request.text.strip():
         raise HTTPException(422, "Enter a draft before approving it.")
     review = db.get(SessionReview, row.review_id)
+    if review.state != "approved":
+        raise HTTPException(409, "Approve the reopened review before editing its package.")
     state = "approved" if request.approve else "draft"
     row.items = {**row.items, item: dict(text=request.text, state=state)}
     log_change(db, review, key, item, "approved" if request.approve else "edited")
@@ -369,3 +376,50 @@ def history(course_id: str, db: Session = Depends(get_db)):
                            timestamp=row.decided_at, evidence=row.evidence, source_url=row.source_url,
                            fetched_at=row.fetched_at))
     return sorted(events, key=lambda event: event["timestamp"].isoformat())
+
+
+def reopen_package_items(bundle):
+    bundle.items = {key:dict(item, state="draft") for key,item in bundle.items.items()}
+    bundle.state = "draft"
+
+
+@router.post("/packages/{key}/reopen")
+def reopen_package(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    bundle = get_record(db, FollowUp, key)
+    reopen_package_items(bundle)
+    log_change(db, db.get(SessionReview,bundle.review_id), key, "package", "reopened")
+    db.commit()
+    return package_json(bundle)
+
+
+@router.post("/reviews/{key}/reopen")
+def reopen_review(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    review = get_record(db, SessionReview, key)
+    bundle = db.scalar(select(FollowUp).filter_by(review_id=key))
+    if bundle:
+        reopen_package_items(bundle)
+        log_change(db, review, bundle.id, "package", "reopened")
+    review.state = "draft"
+    log_change(db, review, key, "review", "reopened")
+    db.commit()
+    return review_json(review, db)
+
+
+@router.delete("/packages/{key}", status_code=204)
+def delete_package(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    bundle = get_record(db, FollowUp, key)
+    log_change(db, db.get(SessionReview,bundle.review_id), key, "package", "deleted")
+    db.delete(bundle)
+    db.commit()
+
+
+@router.delete("/reviews/{key}", status_code=204)
+def delete_review(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    review = get_record(db, SessionReview, key)
+    log_change(db, review, key, "review", "deleted")
+    db.delete(review)
+    db.commit()
