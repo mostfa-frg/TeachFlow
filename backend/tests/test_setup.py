@@ -114,3 +114,10 @@ def test_each_cited_material_has_a_located_chunk(client, monkeypatch, tmp_path):
     assert set(saved.json()["sessions"][0]["supporting_chunk_ids"]) == expected
     client.post(url + "/approve").raise_for_status()
     assert set(client.get(url).json()["sessions"][0]["supporting_chunk_ids"]) == expected
+
+def test_markdown_fenced_headings_and_overlapping_passages():
+    body = "# Lesson\n" + "A paragraph. " * 140 + "\n```python\n# inside code\nprint(1)\n```\n"
+    chunks = list(document_chunks(body, ".md"))
+    assert all(label.startswith("Lesson") for label, _ in chunks)
+    assert sum("```python\n# inside code\nprint(1)\n```" in part for _,part in chunks) == 1
+    assert chunks[0][1][-200:] == chunks[1][1][:200]
