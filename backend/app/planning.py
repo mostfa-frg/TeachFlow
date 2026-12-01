@@ -9,14 +9,14 @@ from threading import Lock
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from app.api.v1 import router as domain
 from sqlalchemy import inspect, select, update
 
 from app.db import SessionLocal
 from app.models import AIRun, Course, PlanningJob
-from app.providers import SharedGenerator
+from app.providers import PROVIDER_ERRORS, SharedGenerator, can_fall_back
 from app.roadmap_batches import passage_batches
 from app.schemas import RoadmapProposal
 from app.services import InvalidRoadmap, GeneratorNotConfigured, validate_chunk_references, validate_roadmap
@@ -48,11 +48,11 @@ class Planner:
                 value = await client.generate_structured(context, schema, prompt)
                 validate(value)
                 return value
-            except (httpx.HTTPError, InvalidRoadmap, ValidationError) as exc:
+            except PROVIDER_ERRORS as exc:
                 outcome = type(exc).__name__
                 if isinstance(exc, httpx.HTTPStatusError):
                     outcome += f" HTTP {exc.response.status_code}"
-                if index == len(self.clients)-1:
+                if index == len(self.clients)-1 or not can_fall_back(exc):
                     raise HTTPException(502, f"{stage}: {provider} ({client.config.llm_model}) failed with {outcome}. Completed outlines are saved.") from exc
             finally:
                 self.db.add(AIRun(job_id=self.job.id, stage=stage, provider=provider,
