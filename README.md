@@ -69,8 +69,7 @@ releases** checks supported technologies for versions, deprecations and breaking
 changes. **Scout teaching tools** finds recent open-source repositories and
 shows a teaching score based on their metadata. Each finding includes a source
 and fetch date. Accept or dismiss findings in **Approvals**. Roadmap edits follow
-the separate roadmap approval workflow. Public checks default to off while
-[D2 awaits owner approval](docs/DECISIONS.md#d2--public-course-technology-monitoring).
+the separate roadmap approval workflow. Public checks default to off until enabled in local settings.
 
 In an approved session, **Session transcripts** accepts TXT, MD, VTT and SRT.
 Subtitle exports retain timestamps. Set `TRANSCRIPT_WATCH_DIR` to import

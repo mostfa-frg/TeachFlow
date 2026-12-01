@@ -297,7 +297,7 @@ class Benchmark(Base):
 
 class SessionReview(TimestampMixin, Base):
     __tablename__ = "session_reviews"
-    __table_args__ = (Index("uq_review_import", "import_key", unique=True),)
+    __table_args__ = (Index("uq_review_import", "import_key", unique=True), Index("ix_review_group_session","group_id","session_id","created_at"),)
     import_key: Mapped[str | None] = mapped_column(String(64))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     group_id: Mapped[str] = mapped_column(ForeignKey("instructor_groups.id", ondelete="CASCADE"))
@@ -311,6 +311,7 @@ class SessionReview(TimestampMixin, Base):
 
 class FollowUp(TimestampMixin, Base):
     __tablename__ = "follow_ups"
+    __table_args__ = (CheckConstraint("state IN ('draft','approved')",name="ck_follow_up_state"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     review_id: Mapped[str] = mapped_column(ForeignKey("session_reviews.id", ondelete="CASCADE"), unique=True)
     items: Mapped[dict] = mapped_column(JSON)
@@ -340,6 +341,7 @@ class PlanningJob(Base):
 
 class AIRun(Base):
     __tablename__ = "ai_runs"
+    __table_args__ = (Index("ix_ai_run_job","job_id"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     job_id: Mapped[str] = mapped_column(ForeignKey("planning_jobs.id", ondelete="CASCADE"))
     stage: Mapped[str] = mapped_column(String(100))
@@ -352,7 +354,8 @@ class AIRun(Base):
 
 class UpdateFinding(Base):
     __tablename__ = "update_findings"
-    __table_args__ = (UniqueConstraint("course_id", "fingerprint"), Index("ix_suggestions_course_status","course_id","state","decided_at"))
+    __table_args__ = (UniqueConstraint("course_id", "fingerprint"), Index("ix_suggestions_course_status","course_id","state","decided_at"),
+                      CheckConstraint("state IN ('pending','accepted','dismissed','later')",name="ck_update_decision_state"))
     proposal: Mapped[dict | None] = mapped_column(JSON)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))

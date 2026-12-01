@@ -263,7 +263,7 @@ def update_review(key: str, payload: Coverage, db: Session = Depends(get_db)):
 def approve_review(key: str, confirmed: Coverage, db: Session = Depends(get_db)):
     begin_edit(db)
     row = get_record(db, SessionReview, key)
-    if confirmed.model_dump()["findings"] != row.findings:
+    if confirmed != Coverage(findings=row.findings):
         raise HTTPException(409, "Confirm every current finding before approving.")
     if row.state == "draft":
         row.state = "approved"
