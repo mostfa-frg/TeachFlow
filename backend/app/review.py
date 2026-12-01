@@ -282,6 +282,7 @@ async def create_package(
     existing = db.scalar(select(FollowUp).filter_by(review_id=key))
     if existing:
         return package_json(existing)
+    approved_findings = row.findings
     generated = None
     if not row.import_key:
         session = db.get(TeachingSession, row.session_id)
@@ -293,6 +294,14 @@ async def create_package(
             PackageDraft,
             "Draft four instructor-editable items using the approved evidence. Do not claim unobserved topics were covered.",
         )
+    db.rollback()
+    begin_edit(db)
+    row = get_record(db, SessionReview, key)
+    if row.state != "approved" or row.findings != approved_findings:
+        raise HTTPException(409, "The review changed while drafting. Recheck the findings.")
+    existing = db.scalar(select(FollowUp).filter_by(review_id=key))
+    if existing:
+        return package_json(existing)
     values = (
         generated.model_dump()
         if generated

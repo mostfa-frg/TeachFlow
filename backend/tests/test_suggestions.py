@@ -65,3 +65,24 @@ def test_provider_failover_classification():
         request=httpx.Request("POST","https://example.invalid")
         response=httpx.Response(status,request=request)
         assert can_fall_back(httpx.HTTPStatusError("test",request=request,response=response)) is expected
+
+
+def test_public_sources_are_bounded_and_use_reviewed_config(monkeypatch,tmp_path):
+    import asyncio
+    import json
+    import httpx
+    from app import source_tools
+    config=tmp_path/"sources.json"
+    config.write_text(json.dumps([
+        {"tool":"tech_blogs","name":"Test blog","url":"https://example.org/feed","enabled":True},
+        {"tool":"github_trending","name":"GitHub Trending","url":"https://github.com/trending","enabled":False}]))
+    monkeypatch.setattr(source_tools,"CONFIG",config)
+    requests=[]
+    def respond(request):
+        requests.append(str(request.url))
+        return httpx.Response(200,text="<rss><channel><item><title>New release</title><link>https://example.org/post</link></item></channel></rss>")
+    monkeypatch.setattr(source_tools,"public_client",lambda:httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+    records,warnings=asyncio.run(source_tools.public_sources("tech_blogs",["private phrase"]))
+    assert records==[dict(title="New release",url="https://example.org/post")] and not warnings
+    assert not asyncio.run(source_tools.public_sources("github_trending",[]))[0]
+    assert requests==["https://example.org/feed"]

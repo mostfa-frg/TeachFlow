@@ -101,7 +101,7 @@ const roadmapApi = {
   async approve(id) {
     const preview = await apiRequest('/roadmaps/'+id+'/approval-preview');
     if (preview.impact.length) {
-      const rows = preview.impact.map(r => r.group+' · '+r.title+' · '+r.reason+' ('+r.state+')');
+      const rows = preview.impact.map(r => r.group+' · '+r.title+' · '+r.reason+' ('+r.state+'). Completed goals: '+(r.completed.map(i=>r.old_goals[i]).filter(Boolean).join(', ')||'none'));
       if (!window.confirm('Archive the following progress and approve this version?\n'+rows.join('\n'))) throw new Error('Approval cancelled.');
     }
     return apiRequest('/roadmaps/'+id+'/approve?confirmation='+preview.token,{method:'POST'});

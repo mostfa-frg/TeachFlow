@@ -10,11 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.router import get_roadmap_generator
 from app.db import get_db
-from app.models import Course, RoadmapVersion, SessionEdge, SessionTopic, TeachingSession, UpdateFinding
+from app.models import Course, RoadmapVersion, SessionEdge, SessionReview, SessionTopic, TeachingSession, UpdateFinding, now_utc
 from app.review import structured
 from app.workspace import group_overview
 from app.updates import save_findings
-from app.models import now_utc
 
 router = APIRouter(prefix="/api/v1/courses/{course_id}/suggestions")
 
@@ -33,17 +32,20 @@ class Proposals(BaseModel):
 
 
 def course_context(db, course):
-    from app.models import SessionReview
     plan = db.scalar(select(RoadmapVersion).filter_by(course_id=course.id,state="approved"))
     groups = []
     for group in course.groups:
         reviews = db.scalars(select(SessionReview).filter_by(group_id=group.id,state="approved"))
         groups.append(dict(name=group.name,weekday=group.weekday,start_time=group.start_time,
-                           start_date=str(group.start_date or ""),progress=group_overview(db,group.id),
+                           start_date=str(group.start_date or ""),duration_minutes=group.session_duration_minutes,progress=group_overview(db,group.id),
                            coverage=[dict(session=r.session_id, findings=r.findings) for r in reviews]))
     sessions = [dict(id=s.id,title=s.title,description=s.description,goals=s.learning_objectives,
-                     sequence=s.sort_order) for s in plan.sessions] if plan else []
-    return dict(name=course.name,goals=course.learning_goals,groups=groups,sessions=sessions), plan
+                     sequence=s.sort_order,topics=s.topic_ids,minutes=s.duration_minutes) for s in sorted(plan.sessions,key=lambda row:row.sort_order)] if plan else []
+    relationships = [dict(source=e.from_session_id,target=e.to_session_id,type=e.edge_type,note=e.note)
+                     for e in plan.session_edges] if plan else []
+    topics = [dict(id=t.stable_id,title=t.title,objectives=t.learning_objectives) for t in plan.topics] if plan else []
+    return dict(name=course.name,goals=course.learning_goals,groups=groups,sessions=sessions,
+                topics=topics,relationships=relationships), plan
 
 
 @router.post("/generate")
