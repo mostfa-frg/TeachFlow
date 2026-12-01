@@ -306,6 +306,8 @@ def extract_document(path: Path, extension: str) -> tuple[str, bool]:
                 pages.append("")
         if failed == len(reader.pages) and failed:
             raise MaterialExtractionError("Text could not be extracted from any PDF page.")
+        if not any(page.strip() for page in pages):
+            raise MaterialExtractionError("This PDF needs OCR. Run OCR or supply a text export.")
         return "\f".join(pages), failed > 0
     raise MaterialExtractionError("Supported document formats are PDF, TXT, and Markdown.")
 

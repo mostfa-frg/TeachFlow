@@ -20,11 +20,9 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
     assert len(rows)==3
     for row in rows:
         path=root+"/updates/"+row["id"]
-        if row["state"]=="later":
-            assert client.put(path,json={"state":"accepted"}).status_code==409
-        else:
-            for _ in range(2):
-                client.put(path,json={"state":"accepted"}).raise_for_status()
+        assert row["state"]=="pending"
+        for _ in range(2):
+            client.put(path,json={"state":"accepted"}).raise_for_status()
     plan=client.get(root+"/roadmaps/approved").json()
     assert plan["id"]==rid and len(plan["sessions"])==len(before["sessions"])+1
     assert plan["sessions"][1]["title"]=="insert_session"

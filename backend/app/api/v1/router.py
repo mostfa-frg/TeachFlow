@@ -334,7 +334,7 @@ def upload_material(
             extracted, partial = extract_document(destination, extension)
             if not extracted.strip():
                 processing_state = "empty"
-                error_message = "No extractable text was found. A scanned PDF needs OCR; supply a text export."
+                error_message = "No extractable text was found in this file."
                 destination.unlink(missing_ok=True)
             else:
                 extracted_name = f"{ident}.extracted.txt"
@@ -354,6 +354,10 @@ def upload_material(
             storage_name = f"rejected-{ident}"
             processing_state = "failed"
             error_message = "Document extraction failed unexpectedly."
+
+    if processing_state == "failed" and extracted_name:
+        (storage_root / extracted_name).unlink(missing_ok=True)
+        extracted_name = None
 
     material = Material(
         id=ident,

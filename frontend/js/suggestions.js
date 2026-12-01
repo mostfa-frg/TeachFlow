@@ -22,11 +22,12 @@ function suggestionCard(row, courseId, escapeHtml) {
 function suggestionsPage(course,escapeHtml) {
   if (!course) return '<h1>Suggestions</h1><p>Select a course first.</p>';
   const rows = course.suggestions || [];
+  const later = r => r.proposal?.action==='later' || r.state==='later';
   const cards = items => items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('');
   return `<section><h1>Suggestions</h1><button class="btn" data-action="generate-suggestions">Generate suggestions</button>
-    <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending'))||'<p>No pending suggestions.</p>'}
-    <h2>Later</h2>${cards(rows.filter(r=>r.state==='later'))||'<p>No ideas saved for later.</p>'}
-    <h2>Decisions</h2>${cards(rows.filter(r=>['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</section>`;
+    <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending' && !later(r)))||'<p>No pending suggestions.</p>'}
+    <h2>Later</h2>${cards(rows.filter(later))||'<p>No ideas saved for later.</p>'}
+    <h2>Decisions</h2>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</section>`;
 }
 
 function latestSuggestions(course,escapeHtml) {

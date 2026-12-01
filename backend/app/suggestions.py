@@ -83,7 +83,7 @@ async def generate(course_id: str, db: Session=Depends(get_db), generator=Depend
         payload["version"]=plan.id if scoped else None
         findings.append(dict(key=item.model_dump_json()+str(payload["version"]),kind="technology" if item.action=="technology" else "plan",
                              title=item.title,evidence=item.reason,source_url=item.source,fetched_at=now_utc().isoformat(),
-                             proposal=payload,state="later" if item.action=="later" else "pending"))
+                             proposal=payload,state="pending"))
     return save_findings(db,course_id,"suggestions",findings,warnings)
 
 
