@@ -1,5 +1,7 @@
 """Versioned API endpoints for courses, materials, roadmaps, and progress."""
 
+import hashlib
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -780,12 +782,37 @@ def edit_roadmap(
     return _roadmap_response(_get_roadmap(db, roadmap.id))
 
 
+def progress_impact(db, roadmap):
+    current = {s.stable_id: s for s in roadmap.sessions}
+    rows = db.scalars(select(GroupSessionProgress).join(TeachingSession).join(RoadmapVersion)
+                      .where(RoadmapVersion.course_id == roadmap.course_id, RoadmapVersion.state == "approved")
+                      .order_by(GroupSessionProgress.id))
+    impact = []
+    for row in rows:
+        old = row.session
+        new = current.get(old.stable_id)
+        goals = old.learning_objectives or old.topic.learning_objectives
+        next_goals = (new.learning_objectives or new.topic.learning_objectives) if new else None
+        if new is None or goals != next_goals:
+            impact.append(dict(group=row.group.name, group_id=row.group_id, title=old.title,
+                               session_id=old.id, state=row.state, completed=row.completed_objective_indexes,
+                               old_goals=goals, new_goals=next_goals,
+                               reason="Objectives changed" if new else "Session removed"))
+    token = hashlib.sha256(json.dumps([roadmap.id, impact],sort_keys=True).encode()).hexdigest()
+    return dict(impact=impact, token=token)
+
+
+@router.get("/api/v1/roadmaps/{roadmap_id}/approval-preview")
+def approval_preview(roadmap_id: str, db: Session = Depends(get_db)):
+    return progress_impact(db, _get_roadmap(db, roadmap_id))
+
+
 @router.post(
     "/api/v1/roadmaps/{roadmap_id}/approve",
     response_model=RoadmapVersionOut,
     tags=["roadmaps"],
 )
-def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVersionOut:
+def approve_roadmap(roadmap_id: str, confirmation: str | None = None, db: Session = Depends(get_db)) -> RoadmapVersionOut:
     if db.bind.dialect.name == "sqlite":
         db.execute(text("BEGIN IMMEDIATE"))
     roadmap = _get_roadmap(db, roadmap_id)
@@ -808,6 +835,9 @@ def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVe
         )
     ).all()
 
+    preview = progress_impact(db, roadmap)
+    if preview["impact"] and confirmation != preview["token"]:
+        raise HTTPException(409, "Review the current progress impact before approving.")
     # Keep group progress attached to unchanged sessions when a new roadmap
     # version is approved. Stable IDs are the cross-version identity contract.
     new_sessions = {session.stable_id: session for session in roadmap.sessions}
@@ -828,9 +858,8 @@ def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVe
                 # unchanged. If goals changed, keep the session identity but
                 # require the instructor to review progress for the new goals.
                 if old_goals != new_goals:
-                    progress.completed_objective_indexes = []
-                    progress.state = "upcoming"
-                    progress.completed_at = None
+                    db.add(GroupSessionProgress(group_id=progress.group_id, session_id=new_session.id, state="upcoming"))
+                    continue
                 progress.session_id = new_session.id
         previous.state = "superseded"
     db.flush()

@@ -49,7 +49,7 @@ const reviewApi = {
   },
   read: id => apiRequest('/reviews/'+id),
   save: (id,findings) => jsonRequest('/reviews/'+id,'PUT',{findings}),
-  approve: (id, findings) => apiRequest('/reviews/'+id+'/approve',{method:'POST',body:JSON.stringify({findings})}),
+  approve: (id, findings) => jsonRequest('/reviews/'+id+'/approve','POST',{findings}),
   draft: id => apiRequest('/reviews/'+id+'/package',{method:'POST'}),
   package: id => apiRequest('/packages/'+id),
   item: (id,key,text,approve) => jsonRequest(`/packages/${id}/items/${key}`,'PUT',{text,approve})
@@ -97,7 +97,14 @@ const roadmapApi = {
   copyApproved: course => apiRequest(`/courses/${course}/roadmaps/draft-from-approved`, {method:'POST'}),
   generate: (course, key) => apiRequest(`/courses/${course}/roadmaps/generate`, {method:'POST', headers:{'Idempotency-Key':key}}),
   edit: (id, proposal) => jsonRequest('/roadmaps/'+id, 'PUT', proposal),
-  approve: id => apiRequest(`/roadmaps/${id}/approve`, {method:'POST'})
+  async approve(id) {
+    const preview = await apiRequest('/roadmaps/'+id+'/approval-preview');
+    if (preview.impact.length) {
+      const rows = preview.impact.map(r => r.group+' · '+r.title+' · '+r.reason+' ('+r.state+')');
+      if (!window.confirm('Archive the following progress and approve this version?\n'+rows.join('\n'))) throw new Error('Approval cancelled.');
+    }
+    return apiRequest('/roadmaps/'+id+'/approve?confirmation='+preview.token,{method:'POST'});
+  }
 };
 
 function explainFailure(action, error) {

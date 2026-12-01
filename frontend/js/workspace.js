@@ -35,6 +35,7 @@ function workspaceView(screen, course, group, escape, loadStatus = 'ready') {
   }
   return `<section><h1>${titles[screen]}</h1><p>${escape(course?.name || 'Choose a course')}${group ? ' · '+escape(group.name) : ''}</p>
     ${screen==='roadmap-progress'?remindersView(facts,escape):''}<div class="groups">${rows.join('')||'<p>No records to show.</p>'}</div>
+    ${screen==='roadmap-progress' && facts?.archived?.length ? '<h2>Archived group progress</h2>'+facts.archived.map(r=>`<p>Version ${escape(r.version)} · ${escape(r.title)} · ${escape(r.state)} · ${escape(r.completed.join(', '))}</p>`).join('') : ''}
     ${screen==='approvals'?`<h2>Approval history</h2><ul>${(course?.history||[]).map(e=>`<li>${escape(e.timestamp)} · ${escape(e.item)} · ${escape(e.state)}${e.source_url ? `<details><summary>Evidence</summary><p>${escape(e.evidence)}</p>${sourceLink(e.source_url,escape)} · Fetched ${escape(e.fetched_at)}</details>` : ''}</li>`).join('')||'<li>No changes yet.</li>'}</ul>`:''}</section>`;
 }
 

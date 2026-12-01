@@ -613,15 +613,24 @@ def test_progress_is_preserved_only_for_unchanged_goals_after_roadmap_approval(c
         json={"completed_objective_indexes": [0]},
     ).status_code == 200
 
+    removed = next(s for s in original["sessions"] if s["stable_id"] == "practice-session")
+    client.put(progress_url.format(removed["id"]),json={"state":"completed"}).raise_for_status()
     replacement_input = sample_proposal()
     replacement_input["sessions"][0]["learning_objectives"] = ["Explain", "Apply"]
     replacement_input["sessions"][1]["learning_objectives"] = ["New goal"]
+    replacement_input["sessions"][2]["id"] = "different-session"
     use_generator(monkeypatch, StubGenerator(replacement_input))
     replacement = client.post(
         f"/api/v1/courses/{course['id']}/roadmaps/generate"
     ).json()
-    assert client.post(f"/api/v1/roadmaps/{replacement['id']}/approve").status_code == 200
+    path = f"/api/v1/roadmaps/{replacement['id']}"
+    preview = client.get(path+"/approval-preview").json()
+    assert client.post(path+"/approve").status_code == 409
+    assert client.post(path+"/approve",params={"confirmation":preview["token"]}).status_code == 200
 
+    assert any(r["reason"] == "Session removed" for r in preview["impact"])
+    history = client.get(f"/api/v1/groups/{group['id']}/overview").json()["archived"]
+    assert any(row["title"] == removed["title"] and row["state"] == "completed" for row in history)
     current_unchanged = next(
         s for s in replacement["sessions"] if s["stable_id"] == "foundation-session"
     )

@@ -132,7 +132,10 @@ def group_overview(db, group_id, today=None):
                 )
                 if reminder not in reminders:
                     reminders.append(reminder)
-    return dict(sessions=sessions, reminders=reminders)
+    archived = [dict(title=row.session.title, state=row.state, version=row.session.roadmap_version.version_number,
+                     completed=[goal for i,goal in enumerate(row.session.learning_objectives or row.session.topic.learning_objectives) if i in row.completed_objective_indexes])
+                for key,row in progress.items() if key not in by_id and row.session.roadmap_version.state == "superseded"]
+    return dict(sessions=sessions, reminders=reminders, archived=archived)
 
 
 @router.get("/groups/{group_id}/overview")
