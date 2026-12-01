@@ -295,6 +295,12 @@ class Benchmark(Base):
     target_date: Mapped[date]
 
 
+class DeletedTranscriptImport(Base):
+    __tablename__ = "deleted_transcript_imports"
+    import_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("instructor_groups.id", ondelete="CASCADE"))
+
+
 class SessionReview(TimestampMixin, Base):
     __tablename__ = "session_reviews"
     __table_args__ = (Index("uq_review_import", "import_key", unique=True), Index("ix_review_group_session","group_id","session_id","created_at"),)

@@ -93,4 +93,10 @@ def test_inbox_waits_for_stable_file_deduplicates_and_stays_local(
     inbox.scan()
     assert len(client.get(url).json()) == 1
     inbox.scan()
-    assert len(client.get(url).json()) == 2
+    latest = client.get(url).json()[0]
+    assert latest["id"] != review["id"]
+    client.delete("/api/v1/reviews/"+latest["id"]).raise_for_status()
+    restarted = Inbox(tmp_path,sessions)
+    restarted.scan()
+    restarted.scan()
+    assert [row["id"] for row in client.get(url).json()] == [review["id"]]

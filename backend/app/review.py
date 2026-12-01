@@ -14,6 +14,7 @@ from app.api.v1.router import get_roadmap_generator
 from app.db import get_db
 from app.models import (
     ApprovalEvent,
+    DeletedTranscriptImport,
     FollowUp,
     InstructorGroup,
     SessionReview,
@@ -429,6 +430,8 @@ def delete_package(key: str, db: Session = Depends(get_db)):
 def delete_review(key: str, db: Session = Depends(get_db)):
     begin_edit(db)
     review = get_record(db, SessionReview, key)
+    if review.import_key:
+        db.add(DeletedTranscriptImport(import_key=review.import_key, group_id=review.group_id))
     log_change(db, review, key, "review", "deleted")
     db.delete(review)
     db.commit()
