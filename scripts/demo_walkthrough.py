@@ -117,7 +117,7 @@ def walkthrough(api):
     )
     rpath = "/reviews/" + review["id"]
     request("PUT", rpath, json={"findings": review["findings"]})
-    request("POST", rpath + "/approve")
+    request("POST", rpath + "/approve", json={"findings": review["findings"]})
     package = request("POST", rpath + "/package")
     for name, item in package["items"].items():
         package = request(

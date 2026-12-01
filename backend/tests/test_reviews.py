@@ -47,7 +47,9 @@ def test_transcript_evidence_and_individual_approval(client, monkeypatch):
     )
     client.put(path, json={"findings": [finding]}).raise_for_status()
     assert client.get(url + "/approvals").json()[0]["kind"] == "review"
-    client.post(path + "/approve").raise_for_status()
+    assert client.post(path + "/approve").status_code == 422
+    assert client.post(path + "/approve", json={"findings":[]}).status_code == 409
+    client.post(path + "/approve", json={"findings":[finding]}).raise_for_status()
     package = client.post(path + "/package").json()
     assert package["mode"] == "manual" and all(
         v["text"] == "" for v in package["items"].values()

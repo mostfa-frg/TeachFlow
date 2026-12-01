@@ -56,10 +56,35 @@ function mountReview(root, route, escape, reportFailure, changed) {
       <label>Coverage<select name="status">${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
       <label>Confidence (0–1)<input name="confidence" type="number" step="0.01" min="0" max="1" value="${f.confidence}"></label>
       <div>${f.evidence.length?f.evidence.map(e=>`<blockquote>${escape(e.snippet)} <small>(${escape(evidencePosition(e,review.cues))}chars ${e.start}–${e.end})</small></blockquote>`).join(''):'No evidence found.'}</div>
-      ${locked?'':`<label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
+      ${locked?'':`<label><input type="checkbox" name="confirmed"> Confirm this finding</label><button type="button" data-attach>Attach selected transcript text</button><label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
       ${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save findings</button> <button class="btn primary" id="approve-review">Approve findings</button>'}`;
     if(root.isConnected)restoreFields(body,mountedPage);
+    const transcript = body.querySelector('pre');
+    let selectedRange;
+    transcript.onmouseup = transcript.onkeyup = () => {
+      const selection = window.getSelection();
+      selectedRange = null;
+      if (!selection.rangeCount || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!transcript.contains(range.commonAncestorContainer)) return;
+      const prefix = range.cloneRange();
+      prefix.selectNodeContents(transcript);
+      prefix.setEnd(range.startContainer, range.startOffset);
+      const start = Array.from(prefix.toString()).length;
+      selectedRange = start + ':' + (start + Array.from(range.toString()).length);
+    };
+    body.querySelectorAll('[data-attach]').forEach(button => button.onclick = () => {
+      if (!selectedRange) { status.textContent = 'Select a passage in the transcript first.'; return; }
+      const field = button.closest('fieldset');
+      const ranges = field.querySelector('[name=ranges]');
+      ranges.value = [ranges.value, selectedRange].filter(Boolean).join('\n');
+      field.querySelector('[name=confirmed]').checked = false;
+    });
+    body.querySelectorAll('fieldset').forEach(field => field.oninput = event => {
+      if (event.target.name !== 'confirmed') field.querySelector('[name=confirmed]').checked = false;
+    });
     async function save(approve) {
+      if (approve && body.querySelector('[name=confirmed]:not(:checked)')) throw new Error('Confirm each finding first.');
       const findings = [...body.querySelectorAll('fieldset')].map(field=>{
         const evidence=field.querySelector('[name=ranges]').value.split(/\n/).filter(s=>s.trim()).map(range=>{
           if (!/^\d+:\d+$/.test(range.trim())) throw new Error('Enter each evidence range as start:end.');
@@ -70,7 +95,7 @@ function mountReview(root, route, escape, reportFailure, changed) {
           confidence:Number(field.querySelector('[name=confidence]').value),evidence};
       });
       const saved=await reviewApi.save(review.id,findings);
-      showReview(approve ? await reviewApi.approve(saved.id) : saved);
+      showReview(approve ? await reviewApi.approve(saved.id,saved.findings) : saved);
       if (approve) workflowTiming.finish('Transcript review', createdTime(review));
       await changed();
     }

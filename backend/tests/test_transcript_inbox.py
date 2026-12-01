@@ -49,7 +49,7 @@ def test_upload_and_review_timestamp_offsets(client, transcript_route, extension
     assert subtitle[cue["start"]:cue["end"]] == "شرح Functions"
     review_url = "/api/v1/reviews/" + review["id"]
     assert client.get(review_url).json()["cues"] == [cue]
-    client.post(review_url + "/approve").raise_for_status()
+    client.post(review_url + "/approve",json={"findings":review["findings"]}).raise_for_status()
     assert client.post(review_url + "/package").json()["mode"] == "ai"
     assert calls == ["Coverage", "PackageDraft"]
     assert client.post(url, files={"file": (f"invalid.{extension}", "just text")}).status_code == 422

@@ -49,7 +49,7 @@ const reviewApi = {
   },
   read: id => apiRequest('/reviews/'+id),
   save: (id,findings) => jsonRequest('/reviews/'+id,'PUT',{findings}),
-  approve: id => apiRequest('/reviews/'+id+'/approve',{method:'POST'}),
+  approve: (id, findings) => apiRequest('/reviews/'+id+'/approve',{method:'POST',body:JSON.stringify({findings})}),
   draft: id => apiRequest('/reviews/'+id+'/package',{method:'POST'}),
   package: id => apiRequest('/packages/'+id),
   item: (id,key,text,approve) => jsonRequest(`/packages/${id}/items/${key}`,'PUT',{text,approve})

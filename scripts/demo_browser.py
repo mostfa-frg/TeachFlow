@@ -129,6 +129,8 @@ def verify(url, course):
         expect(page.locator(".nav-count")).to_have_text("1")
         pending_review.click()
         expect(page.locator("blockquote")).to_contain_text("A function accepts arguments")
+        for checkbox in page.locator('[name=confirmed]').all():
+            checkbox.check()
         page.locator("#approve-review").click()
         page.locator("#package").click()
         expect(page.locator("[data-item=summary]")).to_be_visible()
