@@ -73,7 +73,7 @@ after approval. Course update checks run when the instructor requests them.
 Tracker and Scout may use only free public sources from the PyPI JSON API, npm
 registry, GitHub REST releases/repos/search and RSS/Atom feeds. No paid provider
 or general web search is in scope. TeachFlow matches a fixed vocabulary locally.
-Only public technology names and predefined topic queries leave the machine.
+For tracker requests, only public technology names and predefined topic queries leave the machine.
 Course text, transcripts, chat and instructor or group details stay outside
 these requests. An optional `GITHUB_TOKEN` goes only to the GitHub REST host.
 

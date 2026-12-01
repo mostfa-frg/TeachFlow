@@ -1,6 +1,6 @@
 # Architecture
 
-TeachFlow is a single FastAPI modular monolith. The browser prototype is served by FastAPI and communicates with versioned JSON endpoints. API handlers validate requests and coordinate persistence and application services; document extraction and roadmap generation live behind replaceable service interfaces. SQLAlchemy 2.x uses synchronous sessions through FastAPI dependency injection. Alembic owns schema changes. SQLite provides a simple local setup and PostgreSQL is the target persistent database.
+TeachFlow is a single FastAPI modular monolith. The browser prototype is served by FastAPI and communicates with versioned JSON endpoints. API handlers validate requests and coordinate persistence and application services; document extraction and roadmap generation live behind replaceable service interfaces. SQLAlchemy 2.x uses synchronous sessions through FastAPI dependency injection. Alembic owns schema changes. Storage is currently SQLite only. PostgreSQL is a future plan. Course text, transcripts and questions are sent to the configured LLM provider for live generation.
 
 ## Roadmap workflow
 

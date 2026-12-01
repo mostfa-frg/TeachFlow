@@ -2,6 +2,10 @@
 
 TeachFlow helps one instructor plan a course, track each group's progress, review a transcript and prepare a follow-up. The presentation app runs on localhost with FastAPI, SQLite and the existing browser interface.
 
+## Local storage and AI privacy
+
+TeachFlow is a local single-instructor MVP. Authentication is out of scope. Run it on localhost. Storage is currently SQLite only. When live AI is enabled, course text, transcripts and questions are sent to the configured LLM provider (Groq, Gemini or OpenRouter) for the relevant task. Ollama is a future local-model option.
+
 ## Try the synthetic demonstration
 
 From the repository root in Windows PowerShell, with Python installed, run the following commands.
