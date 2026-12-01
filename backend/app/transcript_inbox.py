@@ -88,6 +88,8 @@ class Inbox:
 
 @asynccontextmanager
 async def lifespan(app):
+    from app.planning import interrupt_stale_jobs
+    interrupt_stale_jobs()
     setting = os.getenv("TRANSCRIPT_WATCH_DIR")
     from app.focus_discovery import worker
     discovery_task = asyncio.create_task(worker())

@@ -6,6 +6,7 @@ from itertools import count
 from math import ceil
 
 import httpx
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.services import BatchOutputError, OpenAICompatibleRoadmapGenerator, provider_bad_request
@@ -56,10 +57,10 @@ class SharedGenerator(OpenAICompatibleRoadmapGenerator):
                 elif status == 400:
                     if provider_bad_request(exc.response) == "unknown":
                         raise
-                elif status not in {408, 413} and status < 500:
+                elif status not in {401, 408, 413} and status < 500:
                     raise
                 last_error = exc
-            except (httpx.TransportError, BatchOutputError) as exc:
+            except (httpx.TransportError, BatchOutputError, ValidationError) as exc:
                 last_error = exc
         if last_error:
             raise last_error

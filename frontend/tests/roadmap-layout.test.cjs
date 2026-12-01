@@ -121,7 +121,7 @@ test('labels are below the connector and long titles are clamped', () => {
   assert.match(html, /-webkit-line-clamp:2/);
   assert.match(html, /translate\(-17px,-17px\)/);
   assert.match(html, /\.roadmap-card \.node \.nmeta>span:last-child\{/);
-  assert.match(script, /title="\$\{escape\(t\.title\)\}"/);
+  assert.match(script, /title="\$\{escapeHtml\(t\.title\)\}"/);
 });
 test('route U-turns use separate outside gutters while keeping four nodes per row', () => {
   const sessions = Array.from({length: 28}, (_, i) => ({id:'s'+(i+1)}));

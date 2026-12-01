@@ -9,10 +9,10 @@ from threading import Lock
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.api.v1 import router as domain
-from sqlalchemy import select
+from sqlalchemy import inspect, select, update
 
 from app.db import SessionLocal
 from app.models import AIRun, Course, PlanningJob
@@ -48,7 +48,7 @@ class Planner:
                 value = await client.generate_structured(context, schema, prompt)
                 validate(value)
                 return value
-            except (httpx.HTTPError, InvalidRoadmap) as exc:
+            except (httpx.HTTPError, InvalidRoadmap, ValidationError) as exc:
                 outcome = type(exc).__name__
                 if isinstance(exc, httpx.HTTPStatusError):
                     outcome += f" HTTP {exc.response.status_code}"
@@ -97,6 +97,13 @@ class Planner:
             "Build one concise course outline with topics and sessions. Merge overlapping topics. "
             "Sequence cross-material prerequisites. Give each session an observable objective and cite the supplied chunk and material IDs. "
             "Cover every topic with a session. Use short stable IDs. Return the draft for instructor review.", verify_plan)
+
+
+def interrupt_stale_jobs():
+    with SessionLocal.begin() as db:
+        if inspect(db.connection()).has_table("planning_jobs"):
+            db.execute(update(PlanningJob).where(PlanningJob.status.in_(["queued","running"])).values(
+                status="interrupted", message="TeachFlow restarted. Resume this job to continue from its checkpoints."))
 
 
 def info(job):

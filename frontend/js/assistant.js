@@ -6,7 +6,7 @@ if (!Array.isArray(chatHistory)) chatHistory = [];
 const pendingChats = new Set();
 const activeChats = new Map();
 
-function mountAssistant(root, course, group, escape, reportFailure, previewEdit, general = false) {
+function mountAssistant(root, course, group, escapeHtml, reportFailure, previewEdit, general = false) {
   const courseId = general ? null : course?.apiCourseId || null;
   const groupId = courseId ? group?.id || null : null;
   const context = courseId ? courseId + '/' + (groupId || '') : 'general';
@@ -40,29 +40,29 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
   }
   function paint() {
     activeChats.set(context, thread.id);
-    root.innerHTML = `<div class="chat-header"><div><h1>${escape(thread.title || 'Instructor Assistant')}</h1><p>${escape(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
+    root.innerHTML = `<div class="chat-header"><div><h1>${escapeHtml(thread.title || 'Instructor Assistant')}</h1><p>${escapeHtml(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
     ${course?.apiCourseId ? `<button class="btn" data-scope>${general ? 'Use selected course' : 'Open general chat'}</button>` : ''}</div>
     ${courseId && thread.context===context ? '<div data-course-updates></div>' : ''}
     <div class="chat-layout"><aside class="chat-history"><button class="btn" data-new>+ New chat</button><h2>Chat history</h2>
-    ${chatHistory.map(t=>`<button class="thread-link" data-thread="${escape(t.id)}" aria-pressed="${t===thread}">${escape(t.title || t.turns[0]?.question || t.draft || 'New chat')}</button>`).join('') || '<p class="small muted">Your conversations appear here.</p>'}</aside>
+    ${chatHistory.map(t=>`<button class="thread-link" data-thread="${escapeHtml(t.id)}" aria-pressed="${t===thread}">${escapeHtml(t.title || t.turns[0]?.question || t.draft || 'New chat')}</button>`).join('') || '<p class="small muted">Your conversations appear here.</p>'}</aside>
     <div class="chat-main"><div id="chat-log" role="log" aria-live="polite">
-    ${thread.turns.map((turn,index)=>`<article class="chat-user"><strong>You</strong><p>${escape(turn.question)}</p></article>
-    <article class="chat-response"><strong>Instructor Assistant</strong><div class="reply-body">${renderReply(turn.answer,escape)}</div>
-    ${turn.edit?`<details><summary>Proposed edit · ${escape(turn.edit.title)}</summary><p>Shared session for all groups</p><p>Current: ${escape(turn.edit.original)}</p><p>Proposed: ${escape(turn.edit.description)}</p><button class="btn" data-preview="${index}">Review in roadmap editor</button></details>`:''}
-    ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escape(r.label)}<blockquote>${escape(r.text)}</blockquote>${r.url ? sourceLink(r.url,escape) : ""}</li>`).join('')}</ol></details>`:''}</article>`).join('') ||
+    ${thread.turns.map((turn,index)=>`<article class="chat-user"><strong>You</strong><p>${escapeHtml(turn.question)}</p></article>
+    <article class="chat-response"><strong>Instructor Assistant</strong><div class="reply-body">${renderReply(turn.answer,escapeHtml)}</div>
+    ${turn.edit?`<details><summary>Proposed edit · ${escapeHtml(turn.edit.title)}</summary><p>Shared session for all groups</p><p>Current: ${escapeHtml(turn.edit.original)}</p><p>Proposed: ${escapeHtml(turn.edit.description)}</p><button class="btn" data-preview="${index}">Review in roadmap editor</button></details>`:''}
+    ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escapeHtml(r.label)}<blockquote>${escapeHtml(r.text)}</blockquote>${r.url ? sourceLink(r.url,escapeHtml) : ""}</li>`).join('')}</ol></details>`:''}</article>`).join('') ||
     '<div class="chat-empty"><h2>What are you teaching?</h2><button type="button" class="btn" data-prompt>Suggest a coding exercise</button></div>'}
     </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea><section class="mic-consent" data-consent hidden aria-label="Microphone setup"><strong>Dictate a message</strong><p>Your browser may send audio to its speech service. Review the transcript before sending.</p><button class="btn primary" type="button" data-enable>Start listening</button> <button class="btn" type="button" data-cancel>Cancel</button></section><div class="chat-actions"><span role="status"></span><select class="select" data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
     const form=root.querySelector('form'), field=form.elements.question, status=form.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
-    if(toggle)toggle.onclick=()=>mountAssistant(root,course,group,escape,reportFailure,previewEdit,!general);
+    if(toggle)toggle.onclick=()=>mountAssistant(root,course,group,escapeHtml,reportFailure,previewEdit,!general);
     const busy=pendingChats.has(thread.id);
-    if(busy)log.insertAdjacentHTML('beforeend',`<article class="chat-user"><strong>You</strong><p>${escape(thread.draft)}</p></article>`);
+    if(busy)log.insertAdjacentHTML('beforeend',`<article class="chat-user"><strong>You</strong><p>${escapeHtml(thread.draft)}</p></article>`);
     field.value=busy?'':thread.draft;field.readOnly=busy;
     form.querySelector('[type=submit]').disabled=busy;
     populateModels();
     bindDictation(form,field,status,busy);
-    mountCourseUpdateTools(root.querySelector('[data-course-updates]'), courseId, escape);
+    mountCourseUpdateTools(root.querySelector('[data-course-updates]'), courseId, escapeHtml);
     root.querySelector('[data-prompt]')?.addEventListener('click',()=>{field.value='Suggest a coding exercise';field.oninput();field.focus();});
     root.querySelectorAll('[data-preview]').forEach(b=>b.onclick=async()=>{
       if(thread.context!==context){status.textContent='Select the original course and group before reviewing this revision.';return;}
@@ -144,10 +144,10 @@ function mountAssistant(root, course, group, escape, reportFailure, previewEdit,
 }
 window.addEventListener('teachflow-chat-update',event=>document.querySelector('#assistant-workspace')?._chatRefresh?.(event));
 
-function renderReply(text,escape){
+function renderReply(text,escapeHtml){
   return text.split(/`{3}/).map((part,i)=>i%2
-    ? `<pre><code>${escape(part.replace(/^[\w+-]*\n/,''))}</code></pre>`
-    : `<p>${escape(part)}</p>`).join('');
+    ? `<pre><code>${escapeHtml(part.replace(/^[\w+-]*\n/,''))}</code></pre>`
+    : `<p>${escapeHtml(part)}</p>`).join('');
 }
 
 function bindDictation(form,field,status,busy){
