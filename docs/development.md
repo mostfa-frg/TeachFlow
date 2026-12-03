@@ -75,40 +75,9 @@ python scripts/demo_walkthrough.py --browser
 
 On 24 November 2026 these commands passed 54 backend tests, 20 frontend tests and the full HTTP/browser walkthrough on port 8000. The independent graph refresh check and migration commands are in the [test report](TEST_REPORT.md). Live AI output quality remains unverified.
 
-## Tracker, Scout and the local transcript inbox
+## Local transcript inbox
 
-Apply migration `0009_course_updates` with `python -m alembic upgrade head`
-from `backend/`. The root `.env.example` already uses its canonical name.
-
-| Environment variable | Purpose |
-| --- | --- |
-| `COURSE_UPDATES_ENABLED` | Defaults to false. Set to true and restart to enable the explicit tracker and scout checks. |
-| `GITHUB_TOKEN` | Optional token for authenticated reads of public GitHub REST data. Keep it in the root `.env`. |
-| `TRANSCRIPT_WATCH_DIR` | Optional path to an existing local folder. An empty value disables polling. Use an absolute path, especially on Windows. |
-
-For the following update routes, the base is `/api/v1/courses/{course_id}`.
-
-| Method and path | Behavior |
-| --- | --- |
-| `POST /updates/run` | Body `{"mode":"tracker"}` or `{"mode":"scout"}`. Returns current-run `findings`, source `warnings` and a count of newly `created` proposals. |
-| `GET /updates` | Lists saved findings and decisions for this course. |
-| `PUT /updates/{finding_id}` | Body `{"state":"accepted"}` or `{"state":"dismissed"}`. Repeating the same decision is idempotent. A conflicting decision returns 409. |
-| `GET /approvals`, `GET /history` | Includes pending findings and recorded decisions respectively, with their evidence and source dates. |
-| `POST /assistant` | Ordinary questions stay in chat. The explicit update buttons run Tracker or Scout. With public sources enabled for the current question, the assistant can request a reviewed read-only search tool. |
-
-Tracker recognizes technologies in a fixed catalog from local material text and
-approved topic titles. It reports observed versions or tags, npm deprecation
-notices where exposed by the queried version, PyPI inactive classifications and
-matching excerpts from GitHub release notes. Repeated evidence deduplicates, and
-new versions or changed notices can generate fresh proposals. Availability and
-compatibility coverage depend on what a source publishes.
-
-Scout queries matching GitHub topics for repositories created within the
-previous year. It filters for recognized open-source licenses and rates results
-using repository metadata. The score is one point each for an eligible license,
-a wiki enabled and a tutorial/examples/education topic. It is a quick teaching
-triage signal. Inspect documentation and run examples before adopting a tool.
-Public calls use fixed endpoints, bounded reads and no redirects.
+Set `TRANSCRIPT_WATCH_DIR` to an existing local folder to enable polling.
 
 The transcript review upload endpoint accepts UTF-8 TXT, MD, VTT and SRT up to
 100 KB. VTT and SRT preserve the original body and expose cue ranges and
@@ -124,13 +93,10 @@ content across restarts. Use the new session folder if the approved roadmap is
 replaced. Folder polling and manual follow-up drafts run locally. Asking for live course-context assistance or suggestions can send approved review evidence, including evidence from folder imports, to the configured provider. Check the local
 server log for export errors or invalid session folders.
 
-### Automatic topic discovery
+## Suggestions and instructor interests
 
-Apply migrations with `cd backend && python -m alembic upgrade head` before starting TeachFlow.
-Set `FOCUS_DISCOVERY_ENABLED=true` to enable the background scout. If omitted, it inherits
-`COURSE_UPDATES_ENABLED` when set, and otherwise defaults to enabled for explicit interests.
-Enter up to eight public topics during setup or in the dashboard. Saving interests changes future
-searches. A new standalone group or the first approved session queues a search. Groups added
-through initial setup share the first approved session event. Discovery uses the existing GitHub
-repository scout and license filters. Empty results and source failures appear in the widget.
-Jobs survive restarts and retry source errors up to three attempts.
+`GET` and `PUT /api/v1/instructor/interests` read and replace the public interests of the local instructor. Migration 0016 imports the union of the previous course preferences. Enable individual reviewed sources in `config/suggestion_sources.json`. Brave requires `BRAVE_SEARCH_API_KEY` and receives only saved public interests.
+
+`POST /api/v1/courses/{course_id}/suggestions/generate` creates proposals for review. The course's `GET /updates` and `PUT /updates/{finding_id}` routes list and decide proposals. Existing decisions remain accessible.
+
+The planning worker summarizes passages and combines up to four outlines per reduction request. Each run permits up to 32 provider calls across retries and fallback providers. Resume a stopped planning job to reuse completed checkpoints.

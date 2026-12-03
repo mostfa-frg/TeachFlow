@@ -1,6 +1,6 @@
 # TeachFlow project status
 
-**24 November 2026 · Ready to rehearse the single-instructor localhost demo.** The synthetic instructor workflow passes on FastAPI and SQLite, from course setup through a cited assistant answer. Verification passed 54 backend tests, 20 frontend tests and two Chromium workflows. The demo uses recorded responses. Live AI output quality remains unverified.
+**3 December 2026 · Ready to rehearse the single-instructor localhost demo.** The synthetic instructor workflow passes on FastAPI and SQLite, from course setup through a cited assistant answer. The current verification results are in [the test report](TEST_REPORT.md). The demo uses recorded responses. Live AI output quality remains unverified.
 
 | Instructor capability | What has been verified |
 | --- | --- |
