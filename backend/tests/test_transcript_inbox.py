@@ -64,7 +64,15 @@ def test_inbox_waits_for_stable_file_deduplicates_and_stays_local(
     monkeypatch.setattr(router, "roadmap_generator", DisallowProvider())
     sessions = contextmanager(app.dependency_overrides[get_db])
     folder = tmp_path / group / session
-    folder.mkdir(parents=True)
+    endpoint = url.removesuffix("/reviews") + "/transcript-folder"
+    monkeypatch.delenv("TRANSCRIPT_WATCH_DIR", raising=False)
+    assert client.get(endpoint).json()["state"] == "disabled"
+    assert client.post(endpoint).status_code == 409
+    monkeypatch.setenv("TRANSCRIPT_WATCH_DIR", str(tmp_path))
+    assert client.get(endpoint).json()["state"] == "unprepared"
+    for _ in range(2):
+        info = client.post(endpoint).json()
+        assert info["state"] == "ready" and info["path"] == str(folder)
     source = folder / "lesson.vtt"
     source.write_text("WEBVTT\n\n00:01.000 --> 00:04.000\nFunctions\n", encoding="utf-8")
     (folder / "bad.srt").write_text("invalid")
