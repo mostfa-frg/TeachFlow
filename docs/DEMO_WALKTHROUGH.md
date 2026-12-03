@@ -73,3 +73,13 @@ The browser switched between Saturday and Monday, opened a missing prerequisite 
 The normal app also started on port 8000 with an empty credential. It served the instructor UI, returned 503 on roadmap generation and returned retrieved references alongside “AI answer unavailable.”
 
 The Windows commands are provided for the instructor machine. Windows execution, assistive-technology testing and live-provider output quality remain unverified. Only synthetic inputs and recorded responses were used. Copy-to-clipboard is available for manual browser verification. [Detailed results](TEST_REPORT.md)
+
+## Recorded assistant questions
+
+The replay answers five fixed prompts in general chat. Select the sample course to see a source when the matching material is retrieved.
+
+- What is a loop?
+- How do I trace a loop?
+- What is a function?
+- Suggest a coding exercise
+- How should I test the exercise?
