@@ -63,3 +63,12 @@
   .topbar { flex-wrap:wrap; gap:.4rem; }
   .topbar .top-left { min-width:0; flex-wrap:wrap; }
 }
+
+.assistant-scope,.interest-entry,.interest-editor li{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.assistant-scope .tf-select,.chat-actions .tf-select{width:auto;max-width:min(18rem,100%)}
+.interest-editor{border:0;padding:0;margin:1rem 0;min-width:0}
+.interest-editor ul{display:flex;gap:.5rem;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 1rem}
+.interest-editor li{border-radius:12px;background:var(--sage-soft);padding:.45rem .75rem;overflow-wrap:anywhere}
+.interest-editor li button{background:transparent;border:0;text-decoration:underline;color:var(--text);padding:.25rem}
+.interest-editor label{display:block;font-weight:600;margin-bottom:.4rem}
+.interest-entry input{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:.7rem .85rem;width:min(28rem,100%);min-width:0}

@@ -6,7 +6,7 @@ if (!Array.isArray(chatHistory)) chatHistory = [];
 const pendingChats = new Set();
 const activeChats = new Map();
 
-function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, context = 'general', threadId = null) {
+function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, enhanceSelects, context = 'general', threadId = null) {
   const scopes = new Map([['general', 'General chat']]);
   for (const course of courses.filter(c => c.apiCourseId)) {
     scopes.set(course.apiCourseId + '/', course.name);
@@ -41,13 +41,14 @@ function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, c
     select.value=thread.profile||'default';
     if(!select.value)select.value='default';
     select.hidden=profiles.length<2;
+    enhanceSelects(root);
     select.onchange=()=>{thread.profile=select.value;remember(thread);};
   }
   function paint() {
     activeChats.set(context, thread.id);
     root.innerHTML = `<div class="chat-header"><div><h1>${escapeHtml(thread.title || 'Instructor Assistant')}</h1><p>${escapeHtml(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
-    <label>Chat scope<select data-scope aria-label="Chat scope">${[...scopes].map(([id, label]) =>
-      `<option value="${escapeHtml(id)}" ${id === context ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label></div>
+    <div class="assistant-scope"><span>Chat scope</span><select id="assistant-scope" data-scope aria-label="Chat scope">${[...scopes].map(([id, label]) =>
+      `<option value="${escapeHtml(id)}" ${id === context ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></div></div>
     <div class="chat-layout"><aside class="chat-history"><button class="btn" data-new>+ New chat</button><h2>Chat history</h2>
     ${chatHistory.map(t=>`<button class="thread-link" data-thread="${escapeHtml(t.id)}" aria-pressed="${t===thread}">${escapeHtml(t.title || t.turns[0]?.question || t.draft || 'New chat')}</button>`).join('') || '<p class="small muted">Your conversations appear here.</p>'}</aside>
     <div class="chat-main"><div id="chat-log" role="log" aria-live="polite">
@@ -56,11 +57,11 @@ function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, c
     ${turn.edit?`<details><summary>Proposed edit · ${escapeHtml(turn.edit.title)}</summary><p>Shared session for all groups</p><p>Current: ${escapeHtml(turn.edit.original)}</p><p>Proposed: ${escapeHtml(turn.edit.description)}</p><button class="btn" data-preview="${index}">Review in roadmap editor</button></details>`:''}
     ${turn.references?.length?`<details><summary>Sources (${turn.references.length})</summary><ol>${turn.references.map(r=>`<li>${escapeHtml(r.label)}<blockquote>${escapeHtml(r.text)}</blockquote>${r.url ? suggestionSource(r.url,escapeHtml) : ""}</li>`).join('')}</ol></details>`:''}</article>`).join('') ||
     '<div class="chat-empty"><h2>What are you teaching?</h2><button type="button" class="btn" data-prompt>Suggest a coding exercise</button></div>'}
-    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea>${courseId?'<label><input type="checkbox" name="publicSources"> Use reviewed public sources for this question</label>':''}<section class="mic-consent" data-consent hidden aria-label="Microphone setup"><strong>Dictate a message</strong><p>Your browser may send audio to its speech service. Review the transcript before sending.</p><button class="btn primary" type="button" data-enable>Start listening</button> <button class="btn" type="button" data-cancel>Cancel</button></section><div class="chat-actions"><span role="status"></span><select class="select" data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
+    </div><form><label for="chat-question">Question</label><textarea id="chat-question" name="question" required maxlength="1500" placeholder="Ask your instructor assistant…"></textarea>${courseId?'<label><input type="checkbox" name="publicSources"> Use reviewed public sources for this question</label>':''}<section class="mic-consent" data-consent hidden aria-label="Microphone setup"><strong>Dictate a message</strong><p>Your browser may send audio to its speech service. Review the transcript before sending.</p><button class="btn primary" type="button" data-enable>Start listening</button> <button class="btn" type="button" data-cancel>Cancel</button></section><div class="chat-actions"><span role="status"></span><select id="assistant-model" class="select" data-model aria-label="Assistant model" hidden></select><button type="button" aria-label="Start dictation" title="Start dictation" class="btn mic" data-mic><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg><span class="sound-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="submit" class="btn primary">Ask</button></div></form></div></div>`;
     const form=root.querySelector('form'), field=form.elements.question, status=form.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
-    toggle.onchange=()=>mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,toggle.value);
+    toggle.onchange=()=>mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,enhanceSelects,toggle.value);
     const busy=pendingChats.has(thread.id);
     if(busy)log.insertAdjacentHTML('beforeend',`<article class="chat-user"><strong>You</strong><p>${escapeHtml(thread.draft)}</p></article>`);
     field.value=busy?'':thread.draft;field.readOnly=busy;
@@ -101,7 +102,7 @@ function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, c
     root.querySelector('[data-new]').onclick=()=>{thread=newChat();paint();root.querySelector('textarea').focus();};
     root.querySelectorAll('[data-thread]').forEach(button=>button.onclick=()=>{
       const saved = chatHistory.find(t=>t.id===button.dataset.thread);
-      mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,saved.context,saved.id);
+      mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,enhanceSelects,saved.context,saved.id);
     });
     log.scrollTop=log.scrollHeight;
     form.onsubmit=async event=>{

@@ -26,14 +26,37 @@ def verify(url, course):
         expect(page.locator("#fixture-mode")).to_be_visible()
         expect(page.locator("#course-select")).to_have_value(course)
         action("suggestions").click()
-        interests = page.get_by_label("Technologies, topics and blogs", exact=False)
-        interests.fill("Studio lighting\nhttps://studio.example/blog")
-        page.get_by_role("button", name="Save interests").click()
-        expect(page.get_by_text("Interests saved.", exact=True)).to_be_visible()
+        interests = page.get_by_label("Technology, topic or blog", exact=True)
+        interests.fill("Studio lighting")
+        page.get_by_role("button", name="Add interest").click()
+        page.get_by_role("button", name="Edit Studio lighting", exact=True).click()
+        interests.fill("Studio photography")
+        page.get_by_role("button", name="Save change").click()
+        expect(page.get_by_role("button", name="Edit Studio photography", exact=True)).to_be_visible()
+        interests.fill("Temporary topic")
+        page.get_by_role("button", name="Add interest").click()
+        page.get_by_role("button", name="Remove Temporary topic", exact=True).click()
+        expect(page.get_by_role("button", name="Edit Temporary topic", exact=True)).to_have_count(0)
         action("dashboard").click()
         action("suggestions").click()
-        expect(interests).to_have_value("Studio lighting\nhttps://studio.example/blog")
+        expect(page.get_by_role("button", name="Edit Studio photography", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Edit Temporary topic", exact=True)).to_have_count(0)
+        page.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                if (String(args[0]).endsWith('/suggestions/generate')) {
+                    window.fetch = original;
+                    await new Promise(resolve => { window.releaseSuggestions = resolve; });
+                }
+                return original(...args);
+            };
+        }""")
         action("generate-suggestions").click()
+        expect(action("generate-suggestions")).to_be_disabled()
+        expect(action("generate-suggestions").locator(".book-loader")).to_be_visible()
+        with page.expect_response(lambda response: response.url.endswith("/suggestions/generate")) as generated:
+            page.evaluate("window.releaseSuggestions()")
+        assert generated.value.ok, generated.value.text()
         card = page.locator('[data-finding]').filter(has_text="Trace one worked example")
         expect(card).to_contain_text("Add content to")
         card.get_by_role("button",name="Approve",exact=True).click()
@@ -80,13 +103,22 @@ def verify(url, course):
         action("approvals").click()
         expect(page.get_by_role("heading", name="Approval history")).to_be_visible()
         expect(page.get_by_text("No records to show.")).to_be_visible()
+        page.route("**/assistant/models", lambda route: route.fulfill(json=[
+            {"id":"default","label":"Automatic"}, {"id":"primary","label":"Demo model"}
+        ]))
         action("assistant").click()
         field = page.get_by_label("Question", exact=True)
-        expect(page.get_by_label("Chat scope")).to_have_value("general")
+        expect(page.get_by_role("button", name="Chat scope")).to_have_text("General chat")
+        page.get_by_role("button", name="Assistant model").click()
+        page.get_by_role("option", name="Demo model").click()
+        expect(page.get_by_role("button", name="Assistant model")).to_have_text("Demo model")
+        page.get_by_role("button", name="Assistant model").click()
+        page.get_by_role("option", name="Automatic").click()
         field.fill("How should I test the exercise?")
         page.get_by_role("button", name="Ask", exact=True).click()
         expect(page.locator('[role="log"]')).to_contain_text("two positive integers")
-        page.get_by_label("Chat scope").select_option(course + "/")
+        page.get_by_role("button", name="Chat scope").click()
+        page.locator('[role="option"][data-value="' + course + '/"]').click()
         field.fill("What is a loop?")
         # One local transport failure checks that retry preserves the question.
         page.route(
