@@ -14,14 +14,14 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
             return {
                 "proposals": [
                     dict(
-                        action=a,
-                        session_id=target["id"],
+                        action="append_content" if a == "unmatched" else a,
+                        session_id=context["course"]["sessions"][0]["target_ref"] if a in ("insert_session", "append_content") else "unknown",
                         source=next(iter(context["sources"])),
                         title=a,
                         reason="More practice",
                         content="Trace a small example.",
                     )
-                    for a in ("insert_session", "append_content", "later")
+                    for a in ("insert_session", "append_content", "later", "unmatched")
                 ]
             }
 
@@ -29,7 +29,9 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
     client.post(root + "/suggestions/generate").raise_for_status()
     assert client.get(root + "/roadmaps/approved").json() == before
     rows = client.get(root + "/updates").json()
-    assert len(rows) == 3
+    assert len(rows) == 4
+    unmatched = next(r["proposal"] for r in rows if r["title"] == "unmatched")
+    assert unmatched["action"] == "later" and unmatched["session_id"] is None and unmatched["target_note"]
     for row in rows:
         path = root + "/updates/" + row["id"]
         assert row["state"] == "pending"
