@@ -75,6 +75,7 @@ def verify(url, course):
         expect(page.get_by_text("No records to show.")).to_be_visible()
         action("assistant").click()
         field = page.get_by_label("Question", exact=True)
+        page.get_by_label("Chat scope").select_option(course + "/")
         field.fill("What is a loop?")
         # One local transport failure checks that retry preserves the question.
         page.route(

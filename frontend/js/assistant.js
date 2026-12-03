@@ -6,11 +6,16 @@ if (!Array.isArray(chatHistory)) chatHistory = [];
 const pendingChats = new Set();
 const activeChats = new Map();
 
-function mountAssistant(root, course, group, escapeHtml, reportFailure, previewEdit, general = false) {
-  const courseId = general ? null : course?.apiCourseId || null;
-  const groupId = courseId ? group?.id || null : null;
-  const context = courseId ? courseId + '/' + (groupId || '') : 'general';
-  const scope = courseId ? [course.name, group?.name].filter(Boolean).join(' · ') : 'General teaching';
+function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, context = 'general', threadId = null) {
+  const scopes = new Map([['general', 'General chat']]);
+  for (const course of courses.filter(c => c.apiCourseId)) {
+    scopes.set(course.apiCourseId + '/', course.name);
+    for (const group of course.groups || []) {
+      scopes.set(course.apiCourseId + '/' + group.id, course.name + ' · ' + group.name);
+    }
+  }
+  const scope = scopes.get(context) || 'Saved conversation';
+  const courseId = context === 'general' ? null : context.split('/')[0];
   const matching = () => chatHistory.filter(t => t.context === context);
   function save() {
     try { localStorage.setItem(chatStorage, JSON.stringify(chatHistory)); }
@@ -19,7 +24,7 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
   function newChat() {
     return {id:crypto.randomUUID(), context, scope, turns:[], draft:''};
   }
-  let thread = matching().find(t => t.id === activeChats.get(context)) || matching()[0] || newChat();
+  let thread = matching().find(t => t.id === (threadId || activeChats.get(context))) || matching()[0] || newChat();
   function remember(t) {
     if (!chatHistory.includes(t)) chatHistory.unshift(t);
     save();
@@ -41,7 +46,8 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
   function paint() {
     activeChats.set(context, thread.id);
     root.innerHTML = `<div class="chat-header"><div><h1>${escapeHtml(thread.title || 'Instructor Assistant')}</h1><p>${escapeHtml(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
-    ${course?.apiCourseId ? `<button class="btn" data-scope>${general ? 'Use selected course' : 'Open general chat'}</button>` : ''}</div>
+    <label>Chat scope<select data-scope aria-label="Chat scope">${[...scopes].map(([id, label]) =>
+      `<option value="${escapeHtml(id)}" ${id === context ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label></div>
     <div class="chat-layout"><aside class="chat-history"><button class="btn" data-new>+ New chat</button><h2>Chat history</h2>
     ${chatHistory.map(t=>`<button class="thread-link" data-thread="${escapeHtml(t.id)}" aria-pressed="${t===thread}">${escapeHtml(t.title || t.turns[0]?.question || t.draft || 'New chat')}</button>`).join('') || '<p class="small muted">Your conversations appear here.</p>'}</aside>
     <div class="chat-main"><div id="chat-log" role="log" aria-live="polite">
@@ -54,7 +60,7 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
     const form=root.querySelector('form'), field=form.elements.question, status=form.querySelector('[role=status]');
     const log=root.querySelector('[role=log]');
     const toggle=root.querySelector('[data-scope]');
-    if(toggle)toggle.onclick=()=>mountAssistant(root,course,group,escapeHtml,reportFailure,previewEdit,!general);
+    toggle.onchange=()=>mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,toggle.value);
     const busy=pendingChats.has(thread.id);
     if(busy)log.insertAdjacentHTML('beforeend',`<article class="chat-user"><strong>You</strong><p>${escapeHtml(thread.draft)}</p></article>`);
     field.value=busy?'':thread.draft;field.readOnly=busy;
@@ -64,7 +70,7 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
     root.querySelector('[data-prompt]')?.addEventListener('click',()=>{field.value='Suggest a coding exercise';field.oninput();field.focus();});
     root.querySelectorAll('[data-preview]').forEach(b=>b.onclick=async()=>{
       if(thread.context!==context){status.textContent='Select the original course and group before reviewing this revision.';return;}
-      b.disabled=true;try{await previewEdit(thread.turns[Number(b.dataset.preview)].edit);}
+      b.disabled=true;try{await previewEdit(thread.turns[Number(b.dataset.preview)].edit, courseId);}
       catch(error){reportFailure('Could not open session draft',error)}finally{b.disabled=false;}
     });
     if(thread.turns.length){
@@ -94,7 +100,8 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
     };
     root.querySelector('[data-new]').onclick=()=>{thread=newChat();paint();root.querySelector('textarea').focus();};
     root.querySelectorAll('[data-thread]').forEach(button=>button.onclick=()=>{
-      thread=chatHistory.find(t=>t.id===button.dataset.thread);paint();
+      const saved = chatHistory.find(t=>t.id===button.dataset.thread);
+      mountAssistant(root,courses,escapeHtml,reportFailure,previewEdit,saved.context,saved.id);
     });
     log.scrollTop=log.scrollHeight;
     form.onsubmit=async event=>{

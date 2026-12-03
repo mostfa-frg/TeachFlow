@@ -1,10 +1,13 @@
 """Read-only retrieval over one course and the selected group's current facts."""
 
 import re
+from math import ceil
+from threading import Lock
+from time import monotonic
 from typing import Literal
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -215,8 +218,45 @@ class TeachingReply(Strict):
     answer: str = Field(min_length=1, max_length=6000)
 
 
-@router.post("/assistant")
-def general_chat(request: Question, generator=Depends(get_roadmap_generator)):
+CHAT_LIMIT = 20
+client_windows = {}
+chat_lock = Lock()
+
+
+def limit_chat(http: Request):
+    address = http.client.host if http.client else "local"
+    with chat_lock:
+        now = monotonic()
+        for key in [key for key, (end, _) in client_windows.items() if end <= now]:
+            del client_windows[key]
+        end, count = client_windows.get(address, (now + 60, 0))
+        if count >= CHAT_LIMIT:
+            raise HTTPException(429, "Chat limit reached. Try again in a minute.",
+                                headers={"Retry-After": str(ceil(end - now))})
+        client_windows[address] = end, count + 1
+
+
+def mentioned_scope(db, message):
+    def mentioned(name):
+        return re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", message, re.IGNORECASE)
+
+    courses = [cid for cid, name in db.execute(select(Course.id, Course.name)) if mentioned(name)]
+    groups = [(cid, gid) for cid, gid, name in db.execute(
+        select(InstructorGroup.course_id, InstructorGroup.id, InstructorGroup.name)
+    ) if mentioned(name) and (not courses or cid in courses)]
+    if len(groups) == 1 and len(courses) <= 1:
+        return groups[0]
+    if len(courses) == 1 and not groups:
+        return courses[0], None
+    return None
+
+
+@router.post("/assistant", dependencies=[Depends(limit_chat)])
+def general_chat(request: Question, db: Session = Depends(get_db), generator=Depends(get_roadmap_generator)):
+    scope = mentioned_scope(db, request.question)
+    if scope:
+        course_id, group_id = scope
+        return answer(course_id, request.model_copy(update={"conversation": True, "group_id": group_id}), db, generator)
     reply = structured(
         selected_generator(request.profile, generator), request.model_dump(exclude={"group_id", "profile"}), TeachingReply,
         "Answer naturally about any subject, including programming. Use fenced code blocks and give the conversation a short descriptive title. "
@@ -292,6 +332,6 @@ def converse(db, course_id, group, request, sources, generator):
     edit = None
     if reply.edit and reply.edit.session_id in sessions:
         target = sessions[reply.edit.session_id]
-        edit = dict(session_id=target.stable_id, title=target.title, original=target.description,
+        edit = dict(course_id=course_id, session_id=target.stable_id, title=target.title, original=target.description,
                     version=plan.id, description=reply.edit.description)
     return dict(memory=reply.memory, answer=reply.answer, title=reply.title, references=citations, edit=edit)

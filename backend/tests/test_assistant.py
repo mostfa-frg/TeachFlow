@@ -116,3 +116,31 @@ def test_configured_chat_models_expose_labels_only(client, monkeypatch):
     assert {"id": "gemini", "label": "example-model"} in response.json()
     assert "private-test-value" not in response.text
     assert client.post("/api/v1/assistant", json={"profile":"unknown","question":"Hi"}).status_code == 422
+
+
+def test_general_chat_resolves_names_and_leaves_ambiguous_groups_general(client, monkeypatch):
+    class Echo:
+        async def generate_structured(self, context, schema, instructions):
+            return schema(answer=context.get("group") or context.get("course") or "general")
+
+    monkeypatch.setattr(router, "roadmap_generator", Echo())
+    for name in ("Pottery", "Design"):
+        course = client.post("/api/v1/courses", json={"name": name}).json()["id"]
+        client.post(f"/api/v1/courses/{course}/groups", json={"name": "Monday"}).raise_for_status()
+    for question, answer in [("Help with pottery", "Pottery"), ("Pottery Monday?", "Monday"),
+                             ("Monday?", "general"), ("Designing?", "general")]:
+        assert client.post("/api/v1/assistant", json={"question": question}).json()["answer"] == answer
+
+
+def test_chat_limit_expires_and_ignores_forwarded_headers(client, monkeypatch):
+    from app import assistant
+
+    monkeypatch.setattr(assistant, "client_windows", {})
+    monkeypatch.setattr(assistant, "CHAT_LIMIT", 1)
+    monkeypatch.setattr(assistant, "monotonic", lambda: 10)
+    path, payload = "/api/v1/assistant", {"question": "Hello"}
+    client.post(path, json=payload).raise_for_status()
+    blocked = client.post(path, json=payload, headers={"X-Forwarded-For": "other"})
+    assert blocked.status_code == 429 and blocked.headers["Retry-After"] == "60"
+    monkeypatch.setattr(assistant, "monotonic", lambda: 70)
+    client.post(path, json=payload).raise_for_status()
