@@ -19,6 +19,15 @@ def recorded(name):
     )
 
 
+DEMO_QUESTIONS = {
+    "what is a loop?": "A loop repeats a block of code for each item in a sequence.",
+    "how do i trace a loop?": "Trace three iterations and record the output.",
+    "what is a function?": "A function accepts arguments and returns a value.",
+    "suggest a coding exercise": "Write a function that totals a list using a loop.",
+    "how should i test the exercise?": "Check the result for an empty list and for two positive integers.",
+}
+
+
 class Replay:
     async def generate(self, context):
         if os.environ.get("TEACHFLOW_OUTLINE") == "1":
@@ -34,15 +43,23 @@ class Replay:
         return RoadmapProposal.model_validate(data)
 
     async def generate_structured(self, context, schema, instructions):
-        if schema.__name__ == "ConversationReply":
-            quote = recorded("assistant")["citations"][0]["quote"]
-            source = next((s for s in context["sources"] if quote in s["text"]), None)
-            if context["question"].strip().lower() == "what is a loop?" and source:
-                return schema(title="Explaining loops", answer=quote, citations=[dict(ref=source["ref"], quote=quote)])
-            return schema(answer="This is the offline demo. Ask for a group briefing here, or start the normal app with your model configured for open-ended discussion and session revisions.")
-        if schema.__name__ == "TeachingReply":
-            return schema(answer="Recorded demo reply: Start a lesson with one observable goal, model a worked example, then ask learners to apply it independently. For live replies to your own prompts, use the configured app.")
-        if schema.__name__ == "Coverage":
+        if schema.__name__ == "Proposals":
+            sessions = context["course"]["sessions"]
+            if not sessions:
+                return schema(proposals=[])
+            return schema(proposals=[dict(action="append_content",session_id=sessions[0]["id"],
+                title="Trace one worked example",reason="Connect the session goal to an observable task.",
+                content="Ask the group to trace the example before running it.",source=next(iter(context["sources"])))])
+        if schema.__name__ in {"ConversationReply", "TeachingReply"}:
+            question = context["question"].strip().casefold()
+            quote = DEMO_QUESTIONS.get(question)
+            if quote is None:
+                return schema(answer="Recorded demo questions:\n" + "\n".join(DEMO_QUESTIONS))
+            if schema.__name__ == "ConversationReply":
+                citations = [dict(ref=s["ref"], quote=quote) for s in context["sources"] if quote in s["text"]]
+                return schema(answer=quote, citations=citations[:1])
+            return schema(answer=quote)
+        if schema.__name__ == "GeneratedCoverage":
             return schema.model_validate(recorded("review"))
         if schema.__name__ == "PackageDraft":
             return schema.model_validate(recorded("package"))

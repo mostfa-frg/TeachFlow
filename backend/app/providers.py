@@ -6,9 +6,10 @@ from itertools import count
 from math import ceil
 
 import httpx
+from pydantic import ValidationError
 
 from app.core.config import settings
-from app.services import BatchOutputError, OpenAICompatibleRoadmapGenerator, provider_bad_request
+from app.services import InvalidRoadmap, OpenAICompatibleRoadmapGenerator, provider_bad_request
 
 
 def configured_profiles(primary=settings):
@@ -25,6 +26,18 @@ def configured_profiles(primary=settings):
             profiles[name] = replace(primary, llm_api_key=key, llm_model=model,
                                      llm_base_url=url, llm_api_style="chat_completions")
     return profiles
+
+
+PROVIDER_ERRORS = (httpx.HTTPError, InvalidRoadmap, ValidationError)
+
+
+def can_fall_back(error):
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        if status == 400:
+            return provider_bad_request(error.response) != "unknown"
+        return status in {401, 408, 413, 429} or status >= 500
+    return isinstance(error, (httpx.TransportError, InvalidRoadmap, ValidationError))
 
 
 class SharedGenerator(OpenAICompatibleRoadmapGenerator):
@@ -47,19 +60,13 @@ class SharedGenerator(OpenAICompatibleRoadmapGenerator):
                 continue
             try:
                 return await self.clients[name].generate_structured(context, schema, instructions)
-            except httpx.HTTPStatusError as exc:
-                status = exc.response.status_code
-                if status == 429:
+            except PROVIDER_ERRORS as exc:
+                if not can_fall_back(exc):
+                    raise
+                if isinstance(exc,httpx.HTTPStatusError) and exc.response.status_code == 429:
                     wait = exc.response.headers.get("Retry-After", "")
                     if wait.isascii() and wait.isdigit() and len(wait) <= 9:
                         self.cooldowns[name] = time.monotonic() + int(wait)
-                elif status == 400:
-                    if provider_bad_request(exc.response) == "unknown":
-                        raise
-                elif status not in {408, 413} and status < 500:
-                    raise
-                last_error = exc
-            except (httpx.TransportError, BatchOutputError) as exc:
                 last_error = exc
         if last_error:
             raise last_error

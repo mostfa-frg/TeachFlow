@@ -25,6 +25,21 @@ def verify(url, course):
         page.goto(url)
         expect(page.locator("#fixture-mode")).to_be_visible()
         expect(page.locator("#course-select")).to_have_value(course)
+        action("suggestions").click()
+        interests = page.get_by_label("Technologies, topics and blogs", exact=False)
+        interests.fill("Studio lighting\nhttps://studio.example/blog")
+        page.get_by_role("button", name="Save interests").click()
+        expect(page.get_by_text("Interests saved.", exact=True)).to_be_visible()
+        action("dashboard").click()
+        action("suggestions").click()
+        expect(interests).to_have_value("Studio lighting\nhttps://studio.example/blog")
+        action("generate-suggestions").click()
+        card = page.locator('[data-finding]').filter(has_text="Trace one worked example")
+        expect(card).to_contain_text("Add content to")
+        card.get_by_role("button",name="Approve",exact=True).click()
+        expect(card).to_contain_text("approved")
+        action("dashboard").click()
+        expect(page.locator("section").filter(has=page.get_by_role("heading", name="Latest approved suggestions")).last).to_contain_text("Trace one worked example")
         choose_group = page.get_by_role("button", name="Select group")
         choose_group.click()
         page.get_by_role("option", name="Saturday group").click()
@@ -56,7 +71,7 @@ def verify(url, course):
         with page.expect_response(lambda response: response.url.endswith("/benchmark")) as saved:
             loops.get_by_role("button", name="Save target").click()
         assert saved.value.ok and saved.value.json()["target_date"] == "2020-01-02", saved.value.text()
-        expect(loops).to_contain_text("behind")
+        expect(loops.get_by_label("Target date")).to_have_value("2020-01-02")
         page.reload()
         expect(page.locator("#course-select")).to_have_value(course)
         action("roadmap").click()
@@ -67,6 +82,11 @@ def verify(url, course):
         expect(page.get_by_text("No records to show.")).to_be_visible()
         action("assistant").click()
         field = page.get_by_label("Question", exact=True)
+        expect(page.get_by_label("Chat scope")).to_have_value("general")
+        field.fill("How should I test the exercise?")
+        page.get_by_role("button", name="Ask", exact=True).click()
+        expect(page.locator('[role="log"]')).to_contain_text("two positive integers")
+        page.get_by_label("Chat scope").select_option(course + "/")
         field.fill("What is a loop?")
         # One local transport failure checks that retry preserves the question.
         page.route(
@@ -129,6 +149,8 @@ def verify(url, course):
         expect(page.locator(".nav-count")).to_have_text("1")
         pending_review.click()
         expect(page.locator("blockquote")).to_contain_text("A function accepts arguments")
+        for checkbox in page.locator('[name=confirmed]').all():
+            checkbox.check()
         page.locator("#approve-review").click()
         page.locator("#package").click()
         expect(page.locator("[data-item=summary]")).to_be_visible()
@@ -279,85 +301,7 @@ def verify(url, course):
             row.get_by_role("spinbutton").fill("120")
             assert abs(float(row.locator("td").nth(4).inner_text())
                        - (120 - float(row.locator("td").nth(2).inner_text()))) < 0.11
-        verify_course_updates(browser, url, course)
         browser.close()
         print(
             "PASS · Chromium setup, regeneration, toast typing, keyboard list, mobile list, reviews, approvals, assistant retry and citations"
         )
-
-def verify_course_updates(browser, url, course):
-    page = browser.new_page(viewport={"width": 320, "height": 800})
-    page.set_default_timeout(7000)
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    finding = {
-        "id": "fixture",
-        "kind": "tracker",
-        "title": "FastAPI 2.0 fixture",
-        "evidence": "<script>untrusted source data</script>",
-        "source_url": "https://pypi.org/pypi/fastapi/json",
-        "fetched_at": "2026-11-30T12:00:00+00:00",
-        "state": "pending",
-    }
-    committed = []
-    pending = []
-    decision = []
-
-    def run(route):
-        assert route.request.post_data_json == {"mode": "tracker"}
-        pending.append(route)
-
-    def decide(route):
-        decision.append(route.request.post_data_json)
-        committed.clear()
-        route.fulfill(json=dict(finding, state=decision[-1]["state"]))
-
-    def wait_for_run():
-        for _ in range(100):
-            if pending:
-                return
-            page.wait_for_timeout(20)
-        raise AssertionError("Update request did not reach the local fixture")
-
-    page.route(f"**/courses/{course}/updates/run", run)
-    page.route(f"**/courses/{course}/updates/fixture", decide)
-    page.route(f"**/courses/{course}/approvals", lambda route: route.fulfill(json=committed))
-    page.goto(url)
-    expect(page.locator("#course-select")).to_have_value(course)
-    page.locator('[data-action="assistant"]').first.click()
-    page.get_by_text("Course technology updates", exact=True).press("Enter")
-    prompt = page.get_by_role("textbox", name="Question")
-    prompt.fill("Keep my unsent question")
-    panel = page.locator(".course-update-tools")
-    page.get_by_role("button", name="Track releases").press("Enter")
-    expect(panel.get_by_role("status")).to_have_text("Checking public sources…")
-    expect(panel.get_by_role("button", name="Scout teaching tools")).to_be_disabled()
-    wait_for_run()
-    pending.pop().fulfill(status=502, json={"error": {"message": "Local error fixture"}})
-    expect(panel.get_by_role("status")).to_have_text("Local error fixture")
-    panel.get_by_role("button", name="Retry update check").click()
-    expect(panel.get_by_role("status")).to_have_text("Checking public sources…")
-    wait_for_run()
-    committed.append(dict(finding, kind="update", tool="tracker"))
-    pending.pop().fulfill(json={"findings": [finding], "created": 1, "warnings": ["GitHub rate limit"]})
-    expect(panel.get_by_text("GitHub rate limit")).to_be_visible()
-    expect(panel.get_by_text(finding["evidence"], exact=True)).to_be_visible()
-    expect(panel.get_by_role("link", name="View source")).to_have_attribute("href", finding["source_url"])
-    expect(prompt).to_have_value("Keep my unsent question")
-    assert page.locator("#assistant-workspace").evaluate("(node) => node.getBoundingClientRect().right <= 320")
-    page.locator('[data-action="approvals"]').first.click()
-    card = page.locator(".update-finding")
-    expect(card).to_contain_text(finding["title"])
-    expect(card).to_contain_text(finding["evidence"])
-    expect(card.get_by_role("link", name="View source")).to_be_visible()
-    card.get_by_role("button", name="Accept finding").press("Enter")
-    expect(page.get_by_text("No records to show.")).to_be_visible()
-    committed.append(dict(finding, kind="update", tool="tracker"))
-    page.reload()
-    page.locator('[data-action="approvals"]').first.click()
-    card.get_by_role("button", name="Dismiss").click()
-    expect(page.get_by_text("No records to show.")).to_be_visible()
-    assert decision == [{"state": "accepted"}, {"state": "dismissed"}]
-    assert not errors, errors
-    page.close()
-    print("PASS · Chromium course updates at 320 px, loading, retry, partial results, escaped sources and keyboard approval")

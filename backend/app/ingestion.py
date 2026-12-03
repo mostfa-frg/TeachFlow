@@ -14,33 +14,62 @@ DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
 
 
+def passage_spans(body, size, fences=()):
+    start = 0
+    overlap = min(200, size // 4)
+    while start < len(body):
+        end = min(start + size, len(body))
+        if end < len(body):
+            window = body[start:end]
+            for pattern in (r"\n\s*\n", r"[.!?؟]\s+", r"\n"):
+                breaks = [m.end() for m in re.finditer(pattern, window) if m.end() >= size // 2]
+                if breaks:
+                    end = start + breaks[-1]
+                    break
+            for left,right in fences:
+                if left < end < right:
+                    end = left if left > start + overlap else right
+                    break
+        if body[start:end].strip():
+            yield start, end
+        if end == len(body):
+            break
+        following = max(start+1, end-overlap)
+        start = next((right for left,right in fences if left < following < right), following)
+
+
+def markdown_sections(body):
+    heading, start, offset = "Document", 0, 0
+    fence, fences = None, []
+    for line in body.splitlines(keepends=True):
+        marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
+                fences.append((opened-start,offset+len(line)-start))
+                fence = None
+        elif marker:
+            fence, opened = marker[1], offset
+        elif line.startswith("#"):
+            yield heading, start, offset, fences
+            heading, start, fences = line.strip("# \r\n")[:120] or "Document", offset, []
+        offset += len(line)
+    if fence:
+        fences.append((opened-start,len(body)-start))
+    yield heading, start, len(body), fences
+
+
 def document_chunks(text, extension, size=1600):
-    if extension == ".pdf":
-        for page, body in enumerate(text.split("\f"), 1):
-            for start in range(0, len(body), size):
-                part = body[start : start + size]
-                if part.strip():
-                    yield f"Page {page}, chars {start}–{start + len(part)}", part
-    elif extension == ".md":
-        heading, buffer, first = "Document", "", 1
-        for line_number, line in enumerate(text.splitlines(keepends=True), 1):
-            if line.startswith("#") or len(buffer) + len(line) > size:
-                if buffer.strip():
-                    yield f"{heading}, lines {first}–{line_number - 1}", buffer
-                buffer, first = "", line_number
-            if line.startswith("#"):
-                heading = line.strip("# \r\n")[:120] or "Document"
-            while len(line) > size:
-                yield f"{heading}, line {line_number}", line[:size]
-                line = line[size:]
-            buffer += line
-        if buffer.strip():
-            yield f"{heading}, lines {first}–{line_number}", buffer
+    if extension == ".md":
+        for heading, offset, limit, fences in markdown_sections(text):
+            for a,b in passage_spans(text[offset:limit], size, fences):
+                first = text.count("\n",0,offset+a)+1
+                last = text.count("\n",0,offset+b-1)+1
+                yield f"{heading}, lines {first}–{last}", text[offset+a:offset+b]
     else:
-        for start in range(0, len(text), size):
-            part = text[start : start + size]
-            if part.strip():
-                yield f"Chars {start}–{start + len(part)}", part
+        for page, body in enumerate(text.split("\f") if extension == ".pdf" else [text],1):
+            for a,b in passage_spans(body,size):
+                prefix = f"Page {page}, chars" if extension == ".pdf" else "Chars"
+                yield f"{prefix} {a}–{b}", body[a:b]
 
 
 def csv_rows(body):

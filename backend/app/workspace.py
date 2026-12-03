@@ -63,7 +63,7 @@ def save_benchmark(
     return request
 
 
-def group_overview(db, group_id, today=None):
+def group_overview(db, group_id):
     group = db.get(InstructorGroup, group_id)
     if not group:
         raise HTTPException(404, "Group not found.")
@@ -72,7 +72,6 @@ def group_overview(db, group_id, today=None):
     )
     if not plan:
         return {"sessions": [], "reminders": []}
-    today = today or date.today()
     progress = {
         row.session_id: row
         for row in db.scalars(select(GroupSessionProgress).filter_by(group_id=group_id))
@@ -97,12 +96,6 @@ def group_overview(db, group_id, today=None):
         ):
             scheduled = start + timedelta(weeks=s.sort_order)
         target = targets.get(s.stable_id, scheduled)
-        status = "unscheduled"
-        if target:
-            assessed = row.completed_at.date() if row and row.completed_at else today
-            status = "behind" if assessed > target else "on track"
-            if state == "completed" and assessed < target:
-                status = "ahead"
         sessions.append(
             dict(
                 session_id=s.id,
@@ -111,7 +104,6 @@ def group_overview(db, group_id, today=None):
                 state=state,
                 target_date=target,
                 scheduled=scheduled,
-                status=status,
             )
         )
         if state == "completed" or (
@@ -132,7 +124,10 @@ def group_overview(db, group_id, today=None):
                 )
                 if reminder not in reminders:
                     reminders.append(reminder)
-    return dict(sessions=sessions, reminders=reminders)
+    archived = [dict(title=row.session.title, state=row.state, version=row.session.roadmap_version.version_number,
+                     completed=[goal for i,goal in enumerate(row.session.learning_objectives or row.session.topic.learning_objectives) if i in row.completed_objective_indexes])
+                for key,row in progress.items() if key not in by_id and row.session.roadmap_version.state == "superseded"]
+    return dict(sessions=sessions, reminders=reminders, archived=archived)
 
 
 @router.get("/groups/{group_id}/overview")

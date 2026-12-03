@@ -1,7 +1,7 @@
 """Environment-backed application settings."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -16,7 +16,7 @@ class Settings:
     )
     data_dir: Path = Path(os.getenv("TEACHFLOW_DATA_DIR", "./data"))
     max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
-    llm_api_key: str | None = os.getenv("LLM_API_KEY")
+    llm_api_key: str | None = field(default=os.getenv("LLM_API_KEY"), repr=False)
     llm_base_url: str = os.getenv(
         "LLM_BASE_URL", "https://api.groq.com/openai/v1"
     ).rstrip("/")

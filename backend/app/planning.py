@@ -1,5 +1,7 @@
 """Durable generation for the single-process local instructor workspace."""
+import logging
 import hashlib
+from app.core.config import settings
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,11 +12,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.v1 import router as domain
-from sqlalchemy import select
+from sqlalchemy import inspect, select, update
 
 from app.db import SessionLocal
 from app.models import AIRun, Course, PlanningJob
-from app.providers import SharedGenerator
+from app.providers import PROVIDER_ERRORS, SharedGenerator, can_fall_back
 from app.roadmap_batches import passage_batches
 from app.schemas import RoadmapProposal
 from app.services import InvalidRoadmap, GeneratorNotConfigured, validate_chunk_references, validate_roadmap
@@ -27,7 +29,7 @@ active = set()
 
 class SourceOutline(BaseModel):
     outline: str = Field(min_length=1, max_length=1800)
-    chunk_ids: list[str] = Field(min_length=1)
+    chunk_ids: list[str] = Field(min_length=1, max_length=16)
 
 
 class Planner:
@@ -46,11 +48,11 @@ class Planner:
                 value = await client.generate_structured(context, schema, prompt)
                 validate(value)
                 return value
-            except (httpx.HTTPError, InvalidRoadmap) as exc:
+            except PROVIDER_ERRORS as exc:
                 outcome = type(exc).__name__
                 if isinstance(exc, httpx.HTTPStatusError):
                     outcome += f" HTTP {exc.response.status_code}"
-                if index == len(self.clients)-1:
+                if index == len(self.clients)-1 or not can_fall_back(exc):
                     raise HTTPException(502, f"{stage}: {provider} ({client.config.llm_model}) failed with {outcome}. Completed outlines are saved.") from exc
             finally:
                 self.db.add(AIRun(job_id=self.job.id, stage=stage, provider=provider,
@@ -63,7 +65,7 @@ class Planner:
         for chunk in context["chunks"]:
             groups.setdefault(chunk["material_id"], []).append(chunk)
         sources = {c["id"]: c["material_id"] for c in context["chunks"]}
-        batches = [batch for chunks in groups.values() for batch in passage_batches(chunks, 8000)]
+        batches = [batch for chunks in groups.values() for batch in passage_batches(chunks, settings.roadmap_batch_bytes)]
         outlines = []
         for i, batch in enumerate(batches, 1):
             key = hashlib.sha256(json.dumps(batch, sort_keys=True).encode()).hexdigest()
@@ -82,6 +84,32 @@ class Planner:
                 self.job.checkpoints = {**self.job.checkpoints, key:outline}
                 self.db.commit()
             outlines.append(outline)
+        level = 0
+        while len(outlines) > 4:
+            level += 1
+            reduced = []
+            for start in range(0, len(outlines), 4):
+                children = outlines[start:start + 4]
+                if len(children) == 1:
+                    reduced.extend(children)
+                    continue
+                key = "reduce:" + hashlib.sha256(json.dumps(children, sort_keys=True).encode()).hexdigest()
+                summary = self.job.checkpoints.get(key)
+                if summary is None:
+                    allowed = {cid for child in children for cid in child["chunk_ids"]}
+                    def verify_summary(value):
+                        if set(value.chunk_ids) - allowed:
+                            raise InvalidRoadmap("Unknown citation in combined outline.")
+                    stage = f"Combining outline level {level}, section {start // 4 + 1}"
+                    self.job.message = stage
+                    self.db.commit()
+                    result = await self.call(stage, {"outlines": children}, SourceOutline,
+                        "Merge these outlines. Preserve concepts, objectives and prerequisites. Cite representative supplied chunk IDs.", verify_summary)
+                    summary = dict(**result.model_dump(), chunk_materials={cid: sources[cid] for cid in result.chunk_ids})
+                    self.job.checkpoints = {**self.job.checkpoints, key: summary}
+                    self.db.commit()
+                reduced.append(summary)
+            outlines = reduced
         self.job.message = "Building one course outline from the saved material outlines"
         self.db.commit()
         def verify_plan(plan):
@@ -95,6 +123,13 @@ class Planner:
             "Build one concise course outline with topics and sessions. Merge overlapping topics. "
             "Sequence cross-material prerequisites. Give each session an observable objective and cite the supplied chunk and material IDs. "
             "Cover every topic with a session. Use short stable IDs. Return the draft for instructor review.", verify_plan)
+
+
+def interrupt_stale_jobs():
+    with SessionLocal.begin() as db:
+        if inspect(db.connection()).has_table("planning_jobs"):
+            db.execute(update(PlanningJob).where(PlanningJob.status.in_(["queued","running"])).values(
+                status="interrupted", message="TeachFlow restarted. Resume this job to continue from its checkpoints."))
 
 
 def info(job):
@@ -116,6 +151,7 @@ def run(key, generator):
                 result = domain.generate_roadmap(job.course_id, key, db, generator)
                 job.status, job.roadmap_id, job.message = "done",result.id,"Ready for review"
             except Exception as exc:
+                logging.getLogger(__name__).exception("Planning job %s failed", job.id)
                 db.rollback()
                 job.status = "failed"
                 job.message = exc.detail if isinstance(exc, HTTPException) else "Generation interrupted. Resume the job to retry."

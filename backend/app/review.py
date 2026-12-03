@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+import anyio
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select, text
@@ -14,6 +15,7 @@ from app.api.v1.router import get_roadmap_generator
 from app.db import get_db
 from app.models import (
     ApprovalEvent,
+    DeletedTranscriptImport,
     FollowUp,
     InstructorGroup,
     SessionReview,
@@ -34,14 +36,24 @@ class Strict(BaseModel):
 class Evidence(Strict):
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, gt=0)
+    occurrence: int = Field(default=1, ge=1, le=100000)
     snippet: str = Field(min_length=1, max_length=2000)
 
 
 class Finding(Strict):
+    reason: str = Field(default="", max_length=600)
     objective_index: int = Field(ge=0)
     status: Literal["covered", "partial", "not observed", "unclear"]
     confidence: float = Field(ge=0, le=1)
     evidence: list[Evidence] = Field(max_length=10)
+
+
+class GeneratedFinding(Finding):
+    reason: str = Field(min_length=1, max_length=600, pattern=r"\S")
+
+
+class GeneratedCoverage(Strict):
+    findings: list[GeneratedFinding] = Field(max_length=20)
 
 
 class Coverage(Strict):
@@ -130,9 +142,9 @@ def log_change(db, review, entity, item, state):
     db.add(ApprovalEvent(course_id=course, entity_id=entity, item=item, state=state))
 
 
-async def structured(generator, context, schema, instructions):
+def structured(generator, context, schema, instructions):
     try:
-        answer = await generator.generate_structured(context, schema, instructions)
+        answer = anyio.run(generator.generate_structured, context, schema, instructions)
         return schema.model_validate(answer)
     except GeneratorNotConfigured:
         return None
@@ -143,7 +155,7 @@ async def structured(generator, context, schema, instructions):
 
 
 @router.post("/groups/{group_id}/sessions/{session_id}/reviews", status_code=201)
-async def upload_review(
+def upload_review(
     group_id: str,
     session_id: str,
     file: UploadFile = File(...),
@@ -152,7 +164,7 @@ async def upload_review(
 ):
     _, session = group_session(db, group_id, session_id)
     filename = Path(file.filename or "").name
-    transcript = decode_transcript(filename, await file.read(100_001))
+    transcript = decode_transcript(filename, file.file.read(100_001))
     lookup = select(SessionReview).filter_by(
         group_id=group_id, session_id=session_id, transcript=transcript
     ).order_by(SessionReview.created_at, SessionReview.id).limit(1)
@@ -166,16 +178,16 @@ async def upload_review(
     generated = None
     notice = ""
     goals = objectives(session)
-    if Path(filename).suffix.lower() not in SUBTITLE_FORMATS:
-        try:
-            generated = await structured(
-                generator, dict(objectives=goals, transcript=transcript), Coverage,
-                "Assess observed coverage per objective using exact quoted snippets. Omit start and end; the server locates each quote. Report uncertainty.",
-            )
-        except HTTPException as exc:
-            if exc.status_code != 502:
-                raise
-            notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
+    try:
+        generated = structured(
+            generator, dict(objectives=goals, transcript=transcript), GeneratedCoverage,
+            "Assess observed coverage per objective using exact quoted snippets. Explain briefly how each quote demonstrates the objective, or why evidence is insufficient. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
+        )
+    except HTTPException as exc:
+        if exc.status_code != 502:
+            raise
+        notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
+
 
     # Serialize the final check and write after the potentially slow network call.
     db.rollback()
@@ -199,13 +211,18 @@ def save_transcript(db, group_id, session, filename, transcript, generated=None,
         for finding in generated.findings:
             located = []
             for quote in finding.evidence:
-                start = transcript.find(quote.snippet)
+                start = -len(quote.snippet)
+                for _ in range(quote.occurrence):
+                    start = transcript.find(quote.snippet, start + len(quote.snippet))
+                    if start < 0:
+                        break
                 if start >= 0:
                     quote.start, quote.end = start, start + len(quote.snippet)
                     located.append(quote)
             finding.evidence = located
             if not located and finding.status in ("covered", "partial"):
                 finding.status, finding.confidence = "unclear", 0
+                finding.reason = "The proposed quote could not be located in the transcript."
     result = generated or Coverage(
         findings=[
             Finding(objective_index=i, status="unclear", confidence=0, evidence=[])
@@ -255,9 +272,11 @@ def update_review(key: str, payload: Coverage, db: Session = Depends(get_db)):
 
 
 @router.post("/reviews/{key}/approve")
-def approve_review(key: str, db: Session = Depends(get_db)):
+def approve_review(key: str, confirmed: Coverage, db: Session = Depends(get_db)):
     begin_edit(db)
     row = get_record(db, SessionReview, key)
+    if confirmed != Coverage(findings=row.findings):
+        raise HTTPException(409, "Confirm every current finding before approving.")
     if row.state == "draft":
         row.state = "approved"
         log_change(db, row, key, "review", "approved")
@@ -266,7 +285,7 @@ def approve_review(key: str, db: Session = Depends(get_db)):
 
 
 @router.post("/reviews/{key}/package")
-async def create_package(
+def create_package(
     key: str, db: Session = Depends(get_db), generator=Depends(get_roadmap_generator)
 ):
     row = get_record(db, SessionReview, key)
@@ -275,10 +294,11 @@ async def create_package(
     existing = db.scalar(select(FollowUp).filter_by(review_id=key))
     if existing:
         return package_json(existing)
+    approved_findings = row.findings
     generated = None
-    if not row.import_key and Path(row.filename).suffix.lower() not in SUBTITLE_FORMATS:
+    if not row.import_key:
         session = db.get(TeachingSession, row.session_id)
-        generated = await structured(
+        generated = structured(
             generator,
             dict(
                 session=session.title, objectives=objectives(session), findings=row.findings
@@ -286,6 +306,14 @@ async def create_package(
             PackageDraft,
             "Draft four instructor-editable items using the approved evidence. Do not claim unobserved topics were covered.",
         )
+    db.rollback()
+    begin_edit(db)
+    row = get_record(db, SessionReview, key)
+    if row.state != "approved" or row.findings != approved_findings:
+        raise HTTPException(409, "The review changed while drafting. Recheck the findings.")
+    existing = db.scalar(select(FollowUp).filter_by(review_id=key))
+    if existing:
+        return package_json(existing)
     values = (
         generated.model_dump()
         if generated
@@ -328,6 +356,8 @@ def edit_item(key: str, item: str, request: ItemEdit, db: Session = Depends(get_
     if request.approve and not request.text.strip():
         raise HTTPException(422, "Enter a draft before approving it.")
     review = db.get(SessionReview, row.review_id)
+    if review.state != "approved":
+        raise HTTPException(409, "Approve the reopened review before editing its package.")
     state = "approved" if request.approve else "draft"
     row.items = {**row.items, item: dict(text=request.text, state=state)}
     log_change(db, review, key, item, "approved" if request.approve else "edited")
@@ -367,3 +397,52 @@ def history(course_id: str, db: Session = Depends(get_db)):
                            timestamp=row.decided_at, evidence=row.evidence, source_url=row.source_url,
                            fetched_at=row.fetched_at))
     return sorted(events, key=lambda event: event["timestamp"].isoformat())
+
+
+def reopen_package_items(bundle):
+    bundle.items = {key:dict(item, state="draft") for key,item in bundle.items.items()}
+    bundle.state = "draft"
+
+
+@router.post("/packages/{key}/reopen")
+def reopen_package(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    bundle = get_record(db, FollowUp, key)
+    reopen_package_items(bundle)
+    log_change(db, db.get(SessionReview,bundle.review_id), key, "package", "reopened")
+    db.commit()
+    return package_json(bundle)
+
+
+@router.post("/reviews/{key}/reopen")
+def reopen_review(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    review = get_record(db, SessionReview, key)
+    bundle = db.scalar(select(FollowUp).filter_by(review_id=key))
+    if bundle:
+        reopen_package_items(bundle)
+        log_change(db, review, bundle.id, "package", "reopened")
+    review.state = "draft"
+    log_change(db, review, key, "review", "reopened")
+    db.commit()
+    return review_json(review, db)
+
+
+@router.delete("/packages/{key}", status_code=204)
+def delete_package(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    bundle = get_record(db, FollowUp, key)
+    log_change(db, db.get(SessionReview,bundle.review_id), key, "package", "deleted")
+    db.delete(bundle)
+    db.commit()
+
+
+@router.delete("/reviews/{key}", status_code=204)
+def delete_review(key: str, db: Session = Depends(get_db)):
+    begin_edit(db)
+    review = get_record(db, SessionReview, key)
+    if review.import_key:
+        db.add(DeletedTranscriptImport(import_key=review.import_key, group_id=review.group_id))
+    log_change(db, review, key, "review", "deleted")
+    db.delete(review)
+    db.commit()

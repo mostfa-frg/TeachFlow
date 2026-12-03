@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.db import SessionLocal
-from app.models import SessionReview
-from app.review import save_transcript
+from app.models import DeletedTranscriptImport, SessionReview
+from app.review import begin_edit, save_transcript
 from app.subtitles import FORMATS, decode_transcript
 from app.workspace import group_session
 
@@ -60,7 +60,8 @@ class Inbox:
                         text = decode_transcript(path.name, data)
                         key = hashlib.sha256(group.name.encode() + session.name.encode() + path.suffix.lower().encode() + data).hexdigest()
                         with self.sessions() as db:
-                            if not db.scalar(select(SessionReview.id).filter_by(import_key=key)):
+                            begin_edit(db)
+                            if not db.get(DeletedTranscriptImport,key) and not db.scalar(select(SessionReview.id).filter_by(import_key=key)):
                                 _, target = group_session(db, group.name, session.name)
                                 save_transcript(db, group.name, target, path.name, text, import_key=key)
                         self.processed.add(path)
@@ -88,16 +89,14 @@ class Inbox:
 
 @asynccontextmanager
 async def lifespan(app):
+    from app.planning import interrupt_stale_jobs
+    await asyncio.to_thread(interrupt_stale_jobs)
     setting = os.getenv("TRANSCRIPT_WATCH_DIR")
-    from app.focus_discovery import worker
-    discovery_task = asyncio.create_task(worker())
     stopping = Event()
     inbox_task = asyncio.create_task(asyncio.to_thread(Inbox(Path(setting)).poll, stopping)) if setting else None
     try:
         yield
     finally:
-        discovery_task.cancel()
-        await asyncio.gather(discovery_task, return_exceptions=True)
         stopping.set()
         if inbox_task:
             await inbox_task

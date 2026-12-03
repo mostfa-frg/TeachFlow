@@ -5,6 +5,7 @@ async function apiRequest(path, options = {}) {
   try {
     response = await fetch('/api/v1' + path, options);
   } catch (cause) {
+    if (options.signal?.aborted) throw new Error('The wait timed out. Retry to reconnect to the saved job.');
     throw new Error('The browser could not reach TeachFlow. Check that the local server is running, then retry.', {cause});
   }
   if (response.headers.get('X-TeachFlow-Demo') === 'recorded') {
@@ -49,7 +50,7 @@ const reviewApi = {
   },
   read: id => apiRequest('/reviews/'+id),
   save: (id,findings) => jsonRequest('/reviews/'+id,'PUT',{findings}),
-  approve: id => apiRequest('/reviews/'+id+'/approve',{method:'POST'}),
+  approve: (id, findings) => jsonRequest('/reviews/'+id+'/approve','POST',{findings}),
   draft: id => apiRequest('/reviews/'+id+'/package',{method:'POST'}),
   package: id => apiRequest('/packages/'+id),
   item: (id,key,text,approve) => jsonRequest(`/packages/${id}/items/${key}`,'PUT',{text,approve})
@@ -58,8 +59,8 @@ function jsonRequest(path, method, value) {
   return apiRequest(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 }
 
-function askInstructor(course,group,question,history=[],memory="",profile="default") {
-  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,memory,profile,conversation:true});
+function askInstructor(course,group,question,history=[],memory="",profile="default",allowPublicTools=false) {
+  return jsonRequest(course ? '/courses/'+course+'/assistant' : '/assistant','POST',{group_id:group,question,history,memory,profile,allow_public_tools:allowPublicTools,conversation:true});
 }
 
 const courseApi = {
@@ -97,7 +98,14 @@ const roadmapApi = {
   copyApproved: course => apiRequest(`/courses/${course}/roadmaps/draft-from-approved`, {method:'POST'}),
   generate: (course, key) => apiRequest(`/courses/${course}/roadmaps/generate`, {method:'POST', headers:{'Idempotency-Key':key}}),
   edit: (id, proposal) => jsonRequest('/roadmaps/'+id, 'PUT', proposal),
-  approve: id => apiRequest(`/roadmaps/${id}/approve`, {method:'POST'})
+  async approve(id) {
+    const preview = await apiRequest('/roadmaps/'+id+'/approval-preview');
+    if (preview.impact.length) {
+      const rows = preview.impact.map(r => r.group+' · '+r.title+' · '+r.reason+' ('+r.state+'). Completed goals: '+(r.completed.map(i=>r.old_goals[i]).filter(Boolean).join(', ')||'none'));
+      if (!window.confirm('Archive the following progress and approve this version?\n'+rows.join('\n'))) throw new Error('Approval cancelled.');
+    }
+    return apiRequest('/roadmaps/'+id+'/approve?confirmation='+preview.token,{method:'POST'});
+  }
 };
 
 function explainFailure(action, error) {

@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "github_trending",
+    "name": "GitHub Trending",
+    "url": "https://github.com/trending",
+    "enabled": false
+  },
+  {
+    "tool": "web_search",
+    "name": "Brave Search",
+    "url": "https://api.search.brave.com/res/v1/web/search",
+    "enabled": false
+  }
+]

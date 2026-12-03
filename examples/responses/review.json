@@ -3,6 +3,7 @@
     {
       "objective_index": 0,
       "status": "covered",
+      "reason": "The speaker identifies both a function’s inputs and its return value.",
       "confidence": 0.9,
       "evidence": [
         {

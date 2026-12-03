@@ -49,15 +49,15 @@ function linkDescription(sessions,edge,endpoint) {
   return title+' ('+(edge[2]||'prerequisite')+')'+(edge[3]?' · '+edge[3]:'');
 }
 
-function citationPicker(materials, session, escape) {
+function citationPicker(materials, session, escapeHtml) {
   const choices=materials.flatMap(m=>(m.chunks||[]).map(chunk=>
-    `<option value="${escape(chunk.id)}" data-material="${escape(m.apiId||m.id)}" ${(session.chunkIds||[]).includes(chunk.id)?'selected':''}>
-    ${escape(m.name||m.filename)} · ${escape(chunk.locator)}</option>`));
+    `<option value="${escapeHtml(chunk.id)}" data-material="${escapeHtml(m.apiId||m.id)}" ${(session.chunkIds||[]).includes(chunk.id)?'selected':''}>
+    ${escapeHtml(m.name||m.filename)} · ${escapeHtml(chunk.locator)}</option>`));
   if (!choices.length) return '';
   return `<label>Supporting passages<select id="session-citations" multiple>${choices.join('')}</select></label>`;
 }
 
-function sessionCitations(materials, session, escape) {
+function sessionCitations(materials, session, escapeHtml) {
   const sources = new Set(session.supportingMaterialIds || []);
   const passages = new Set(session.chunkIds || []);
   const cited = materials.filter(material => sources.has(material.apiId || material.id));
@@ -65,7 +65,7 @@ function sessionCitations(materials, session, escape) {
   return cited.map(material => {
     const locations = (material.chunks || [])
       .filter(chunk => passages.has(chunk.id))
-      .map(chunk => escape(chunk.locator));
-    return `<div class="small">▤ ${escape(material.filename || material.name)} ${locations.join(', ')}</div>`;
+      .map(chunk => escapeHtml(chunk.locator));
+    return `<div class="small">▤ ${escapeHtml(material.filename || material.name)} ${locations.join(', ')}</div>`;
   }).join('');
 }

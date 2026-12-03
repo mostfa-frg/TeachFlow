@@ -1,6 +1,8 @@
 import asyncio
 import json
-from collections import defaultdict, deque
+from collections import deque
+from contextvars import ContextVar
+from fastapi import HTTPException
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +16,16 @@ from app.core.config import Settings, settings
 from app.schemas import RoadmapProposal
 from app.roadmap_batches import passage_batches, subdivide, combine
 from pydantic import ValidationError
+
+
+ROADMAP_CALL_LIMIT = 32
+roadmap_calls = ContextVar("roadmap_calls", default=None)
+
+
+def consume_roadmap_call():
+    remaining = roadmap_calls.get()
+    if remaining is not None and next(remaining, None) is None:
+        raise HTTPException(422, f"Roadmap generation reached its {ROADMAP_CALL_LIMIT}-call limit. Resume a planning job to reuse saved outlines, or submit fewer materials.")
 
 
 class GeneratorNotConfigured(RuntimeError):
@@ -189,6 +201,7 @@ class OpenAICompatibleRoadmapGenerator:
                 "json_schema": {"name": "roadmap", "strict": True,
                                 "schema": strict_roadmap_schema(schema.model_json_schema())},
             }
+        consume_roadmap_call()
         async with httpx.AsyncClient(timeout=self.config.llm_timeout_seconds) as client:
             response = await client.post(
                 f"{self.config.llm_base_url}/{endpoint}",
@@ -257,29 +270,6 @@ def validate_roadmap(
         validate_session_graph(proposal)
     except ValueError as exc:
         raise InvalidRoadmap(str(exc)) from exc
-    outgoing: dict[str, list[str]] = defaultdict(list)
-    indegree = {topic_id: 0 for topic_id in topic_ids}
-    edges: set[tuple[str, str]] = set()
-    for edge in proposal.dependencies:
-        source, target = edge.prerequisite_topic_id, edge.dependent_topic_id
-        if source not in topic_ids or target not in topic_ids or source == target:
-            raise InvalidRoadmap("Dependencies must link two different existing topics.")
-        if (source, target) in edges:
-            raise InvalidRoadmap("Duplicate topic dependencies are not allowed.")
-        edges.add((source, target))
-        outgoing[source].append(target)
-        indegree[target] += 1
-    queue = deque(topic_id for topic_id, degree in indegree.items() if degree == 0)
-    visited = 0
-    while queue:
-        current = queue.popleft()
-        visited += 1
-        for dependent in outgoing[current]:
-            indegree[dependent] -= 1
-            if indegree[dependent] == 0:
-                queue.append(dependent)
-    if visited != len(topic_ids):
-        raise InvalidRoadmap("Topic dependencies contain a cycle.")
 
 
 def extract_document(path: Path, extension: str) -> tuple[str, bool]:
@@ -306,6 +296,8 @@ def extract_document(path: Path, extension: str) -> tuple[str, bool]:
                 pages.append("")
         if failed == len(reader.pages) and failed:
             raise MaterialExtractionError("Text could not be extracted from any PDF page.")
+        if not any(page.strip() for page in pages):
+            raise MaterialExtractionError("This PDF needs OCR. Run OCR or supply a text export.")
         return "\f".join(pages), failed > 0
     raise MaterialExtractionError("Supported document formats are PDF, TXT, and Markdown.")
 

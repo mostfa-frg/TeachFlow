@@ -56,21 +56,28 @@ def validate_session_graph(proposal):
         used.update(ids)
     if used != topics:
         raise ValueError("Every topic must contain at least one session.")
+    validate_links(sessions, ((e.from_session_id, e.to_session_id, e.edge_type)
+                              for e in session_edges(proposal)), "Session")
+    validate_links(topics, ((e.prerequisite_topic_id, e.dependent_topic_id, "prerequisite")
+                            for e in proposal.dependencies), "Topic")
+
+
+def validate_links(nodes, links, label):
     seen = set()
-    hard = TopologicalSorter()
-    for edge in session_edges(proposal):
-        a, b, kind = edge.from_session_id, edge.to_session_id, edge.edge_type
-        if a == b or a not in sessions or b not in sessions:
-            raise ValueError("Session links need two distinct existing endpoints.")
-        if (a, b, kind) in seen:
-            raise ValueError("Duplicate session link.")
-        seen.add((a, b, kind))
+    prerequisites = TopologicalSorter()
+    for source, target, kind in links:
+        if source == target or source not in nodes or target not in nodes:
+            raise ValueError(f"{label} links need two distinct existing endpoints.")
+        link = (source, target, kind)
+        if link in seen:
+            raise ValueError(f"Duplicate {label.lower()} link.")
+        seen.add(link)
         if kind in HARD_EDGES:
-            hard.add(b, a)
+            prerequisites.add(target, source)
     try:
-        hard.prepare()
+        prerequisites.prepare()
     except CycleError as exc:
-        raise ValueError("Session prerequisites contain a cycle.") from exc
+        raise ValueError(f"{label} prerequisites contain a cycle.") from exc
 
 
 def write_graph(db, version, proposal):

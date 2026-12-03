@@ -38,6 +38,12 @@ class TimestampMixin:
     )
 
 
+class InstructorPreferences(Base):
+    __tablename__ = "instructor_preferences"
+    instructor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    interests: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
 class Course(TimestampMixin, Base):
     __tablename__ = "courses"
 
@@ -99,7 +105,7 @@ class Material(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(
-        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+        ForeignKey("courses.id", ondelete="CASCADE")
     )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     media_type: Mapped[str | None] = mapped_column(String(120))
@@ -295,9 +301,15 @@ class Benchmark(Base):
     target_date: Mapped[date]
 
 
+class DeletedTranscriptImport(Base):
+    __tablename__ = "deleted_transcript_imports"
+    import_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("instructor_groups.id", ondelete="CASCADE"))
+
+
 class SessionReview(TimestampMixin, Base):
     __tablename__ = "session_reviews"
-    __table_args__ = (Index("uq_review_import", "import_key", unique=True),)
+    __table_args__ = (Index("uq_review_import", "import_key", unique=True), Index("ix_review_group_session","group_id","session_id","created_at"),)
     import_key: Mapped[str | None] = mapped_column(String(64))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     group_id: Mapped[str] = mapped_column(ForeignKey("instructor_groups.id", ondelete="CASCADE"))
@@ -311,6 +323,7 @@ class SessionReview(TimestampMixin, Base):
 
 class FollowUp(TimestampMixin, Base):
     __tablename__ = "follow_ups"
+    __table_args__ = (CheckConstraint("state IN ('draft','approved')",name="ck_follow_up_state"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     review_id: Mapped[str] = mapped_column(ForeignKey("session_reviews.id", ondelete="CASCADE"), unique=True)
     items: Mapped[dict] = mapped_column(JSON)
@@ -320,6 +333,7 @@ class FollowUp(TimestampMixin, Base):
 
 class ApprovalEvent(Base):
     __tablename__ = "approval_events"
+    __table_args__ = (Index("ix_approval_events_course_time", "course_id", "timestamp"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
     entity_id: Mapped[str] = mapped_column(String(36))
@@ -340,6 +354,9 @@ class PlanningJob(Base):
 
 class AIRun(Base):
     __tablename__ = "ai_runs"
+    __table_args__ = (Index("ix_ai_run_job","job_id"),
+                      CheckConstraint("latency_ms >= 0", name="ck_ai_run_latency"),
+                      CheckConstraint("tokens IS NULL OR tokens >= 0", name="ck_ai_run_tokens"))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     job_id: Mapped[str] = mapped_column(ForeignKey("planning_jobs.id", ondelete="CASCADE"))
     stage: Mapped[str] = mapped_column(String(100))
@@ -352,7 +369,9 @@ class AIRun(Base):
 
 class UpdateFinding(Base):
     __tablename__ = "update_findings"
-    __table_args__ = (UniqueConstraint("course_id", "fingerprint"),)
+    __table_args__ = (UniqueConstraint("course_id", "fingerprint"), Index("ix_suggestions_course_status","course_id","state","decided_at"),
+                      CheckConstraint("state IN ('pending','accepted','dismissed','later')",name="ck_update_decision_state"))
+    proposal: Mapped[dict | None] = mapped_column(JSON)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
     fingerprint: Mapped[str] = mapped_column(String(64))

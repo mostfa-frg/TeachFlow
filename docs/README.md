@@ -10,3 +10,5 @@ Start with the [project status](PROJECT_STATUS.md) for implemented features and 
 | [Decisions](DECISIONS.md) and [MVP scope](product/MVP_SCOPE.md) | Approved boundaries for the local demo |
 | [Product definition](product/PRD.md) and [pilot metrics](product/SUCCESS_METRICS.md) | Instructor workflows and proposed measurements |
 | [Requirements catalogue](requirements/TRACEABILITY.md) | Stories, acceptance criteria and glossary |
+
+The [future plan](FUTURE_PLAN.md) covers the coordinator interface, identity, storage, local models and frontend modularization.

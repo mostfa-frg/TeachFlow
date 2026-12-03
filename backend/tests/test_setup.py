@@ -114,3 +114,52 @@ def test_each_cited_material_has_a_located_chunk(client, monkeypatch, tmp_path):
     assert set(saved.json()["sessions"][0]["supporting_chunk_ids"]) == expected
     client.post(url + "/approve").raise_for_status()
     assert set(client.get(url).json()["sessions"][0]["supporting_chunk_ids"]) == expected
+
+def test_markdown_fenced_headings_and_overlapping_passages():
+    body = "# Lesson\n" + "A paragraph. " * 140 + "\n```python\n# inside code\nprint(1)\n```\n"
+    chunks = list(document_chunks(body, ".md"))
+    assert all(label.startswith("Lesson") for label, _ in chunks)
+    assert sum("```python\n# inside code\nprint(1)\n```" in part for _,part in chunks) == 1
+    assert chunks[0][1][-200:] == chunks[1][1][:200]
+
+
+def test_semantic_and_arabic_retrieval_with_lexical_fallback(client, monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from app import search_index
+    from app.db import get_db
+    from app.main import app
+    class Vector(list):
+        def tolist(self):
+            return list(self)
+    class Encoder:
+        def encode(self,value,normalize_embeddings):
+            return Vector([1,0] if value in ("automobile","vehicle") else [0,1])
+    monkeypatch.setattr(search_index,"encoder",lambda path: Encoder())
+    monkeypatch.setattr(router,"settings",replace(router.settings,data_dir=tmp_path))
+    course=create_course(client)["id"]
+    path=f"/api/v1/courses/{course}/materials"
+    for term in ["automobile","إِدَارَة"]:
+        client.post(path,files={"file":("term.txt",term)}).raise_for_status()
+    rows=client.get(path).json()
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        ids=search_index.ranked_chunks(db,course,"vehicle",set())
+        assert len(ids)==1
+        monkeypatch.setattr(search_index,"encoder",lambda path:None)
+        arabic=search_index.ranked_chunks(db,course,"ادارة",set())
+        assert len(arabic)==1 and arabic!=ids
+        assert search_index.ranked_chunks(db,"other","ادارة",set())==[]
+    assert len(rows)==2
+
+
+def test_chunk_failure_cleans_original_and_extracted_files(client, monkeypatch, tmp_path):
+    import pytest
+    monkeypatch.setattr(router, "settings", replace(router.settings, data_dir=tmp_path))
+    def fail(*args):
+        raise RuntimeError("Simulated chunk failure")
+    monkeypatch.setattr(router,"document_chunks",fail)
+    course=create_course(client)["id"]
+    endpoint=f"/api/v1/courses/{course}/materials"
+    with pytest.raises(RuntimeError,match="Simulated chunk failure"):
+        client.post(endpoint,files={"file":("test.txt","Hello")})
+    assert not list((tmp_path/"materials").iterdir())
+    assert client.get(endpoint).json()==[]

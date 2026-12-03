@@ -19,7 +19,7 @@ def test_real_drafts_and_scoped_prerequisites(client, monkeypatch):
             json={"target_date": "2020-01-01"},
         ).raise_for_status()
         overview = client.get(base + "/overview").json()
-        assert overview["sessions"][1]["status"] == "behind"
+        assert overview["sessions"][1]["target_date"] == "2020-01-01"
         assert overview["reminders"][0]["missing_id"] == start["stable_id"]
     client.put(
         f"/api/v1/groups/{groups[0]}/sessions/{start['id']}/progress",

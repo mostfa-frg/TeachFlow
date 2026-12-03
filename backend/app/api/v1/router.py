@@ -1,5 +1,7 @@
 """Versioned API endpoints for courses, materials, roadmaps, and progress."""
 
+import hashlib
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -16,7 +18,6 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
 from app.ingestion import CODE_TYPES, document_chunks, calendar_preview, index_legacy_exports
 from app.graph import as_proposal, write_graph, preserve_legacy_fields
-from app.focus_discovery import enqueue, first_session_title
 from app.db import get_db
 from app.models import (
     ApprovalEvent, Course,
@@ -91,7 +92,7 @@ def get_roadmap_generator() -> RoadmapGenerator:
 
 
 @router.get("/health", tags=["operations"])
-async def health() -> dict[str, str]:
+def health() -> dict[str, str]:
     return {"status": "ok", "service": "teachflow-api"}
 
 
@@ -157,8 +158,7 @@ def update_course(
     if not course:
         raise HTTPException(404, "Course not found.")
     for key, value in request.model_dump().items():
-        if key != "focus_topics" or key in request.model_fields_set:
-            setattr(course, key, value)
+        setattr(course, key, value)
     db.commit()
     return get_course(course_id, db)
 
@@ -178,9 +178,6 @@ def create_group(
     db.add(group)
     try:
         db.flush()
-        title = first_session_title(db, course_id)
-        if title or not setup:
-            enqueue(db, course_id, group.id, title or "")
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -332,7 +329,7 @@ def upload_material(
             extracted, partial = extract_document(destination, extension)
             if not extracted.strip():
                 processing_state = "empty"
-                error_message = "No extractable text was found. For a scanned PDF, supply a text export."
+                error_message = "No extractable text was found in this file."
                 destination.unlink(missing_ok=True)
             else:
                 extracted_name = f"{ident}.extracted.txt"
@@ -353,6 +350,10 @@ def upload_material(
             processing_state = "failed"
             error_message = "Document extraction failed unexpectedly."
 
+    if processing_state == "failed" and extracted_name:
+        (storage_root / extracted_name).unlink(missing_ok=True)
+        extracted_name = None
+
     material = Material(
         id=ident,
         course_id=course_id,
@@ -364,11 +365,11 @@ def upload_material(
         status=processing_state,
         error_message=error_message,
     )
-    if extracted_name:
-        material.chunks = [MaterialChunk(position=i, locator=loc, text=part)
-                           for i,(loc,part) in enumerate(document_chunks(extracted, extension))]
-    db.add(material)
     try:
+        if extracted_name:
+            material.chunks = [MaterialChunk(position=i, locator=loc, text=part)
+                               for i,(loc,part) in enumerate(document_chunks(extracted, extension))]
+        db.add(material)
         db.commit()
     except Exception:
         db.rollback()
@@ -550,6 +551,8 @@ def generate_roadmap(
             "ids only from the supplied materials. Topic dependencies form a DAG."
         ),
     }
+    from app.services import roadmap_calls, ROADMAP_CALL_LIMIT
+    budget = roadmap_calls.set(iter(range(ROADMAP_CALL_LIMIT)))
     try:
         known_material_ids = {material["id"] for material in material_context}
         proposal: RoadmapProposal | None = None
@@ -644,6 +647,9 @@ def generate_roadmap(
             "The configured AI provider could not be reached. Check LLM_BASE_URL "
             "and network connectivity.",
         ) from exc
+
+    finally:
+        roadmap_calls.reset(budget)
 
     previous = db.scalar(
         select(RoadmapVersion.version_number)
@@ -780,12 +786,37 @@ def edit_roadmap(
     return _roadmap_response(_get_roadmap(db, roadmap.id))
 
 
+def progress_impact(db, roadmap):
+    current = {s.stable_id: s for s in roadmap.sessions}
+    rows = db.scalars(select(GroupSessionProgress).join(TeachingSession).join(RoadmapVersion)
+                      .where(RoadmapVersion.course_id == roadmap.course_id, RoadmapVersion.state == "approved")
+                      .order_by(GroupSessionProgress.id))
+    impact = []
+    for row in rows:
+        old = row.session
+        new = current.get(old.stable_id)
+        goals = old.learning_objectives or old.topic.learning_objectives
+        next_goals = (new.learning_objectives or new.topic.learning_objectives) if new else None
+        if new is None or goals != next_goals:
+            impact.append(dict(group=row.group.name, group_id=row.group_id, title=old.title,
+                               session_id=old.id, state=row.state, completed=row.completed_objective_indexes,
+                               old_goals=goals, new_goals=next_goals,
+                               reason="Objectives changed" if new else "Session removed"))
+    token = hashlib.sha256(json.dumps([roadmap.id, impact],sort_keys=True).encode()).hexdigest()
+    return dict(impact=impact, token=token)
+
+
+@router.get("/api/v1/roadmaps/{roadmap_id}/approval-preview")
+def approval_preview(roadmap_id: str, db: Session = Depends(get_db)):
+    return progress_impact(db, _get_roadmap(db, roadmap_id))
+
+
 @router.post(
     "/api/v1/roadmaps/{roadmap_id}/approve",
     response_model=RoadmapVersionOut,
     tags=["roadmaps"],
 )
-def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVersionOut:
+def approve_roadmap(roadmap_id: str, confirmation: str | None = None, db: Session = Depends(get_db)) -> RoadmapVersionOut:
     if db.bind.dialect.name == "sqlite":
         db.execute(text("BEGIN IMMEDIATE"))
     roadmap = _get_roadmap(db, roadmap_id)
@@ -808,6 +839,9 @@ def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVe
         )
     ).all()
 
+    preview = progress_impact(db, roadmap)
+    if preview["impact"] and confirmation != preview["token"]:
+        raise HTTPException(409, "Review the current progress impact before approving.")
     # Keep group progress attached to unchanged sessions when a new roadmap
     # version is approved. Stable IDs are the cross-version identity contract.
     new_sessions = {session.stable_id: session for session in roadmap.sessions}
@@ -828,17 +862,13 @@ def approve_roadmap(roadmap_id: str, db: Session = Depends(get_db)) -> RoadmapVe
                 # unchanged. If goals changed, keep the session identity but
                 # require the instructor to review progress for the new goals.
                 if old_goals != new_goals:
-                    progress.completed_objective_indexes = []
-                    progress.state = "upcoming"
-                    progress.completed_at = None
+                    db.add(GroupSessionProgress(group_id=progress.group_id, session_id=new_session.id, state="upcoming"))
+                    continue
                 progress.session_id = new_session.id
         previous.state = "superseded"
     db.flush()
     roadmap.state = "approved"
     db.add(ApprovalEvent(course_id=roadmap.course_id,entity_id=roadmap.id,item="roadmap",state="approved"))
-    if roadmap.sessions and not any(previous.sessions for previous in approved):
-        first = min(roadmap.sessions, key=lambda s: (s.sort_order, s.sequence_index, s.id))
-        enqueue(db, roadmap.course_id, "first:" + roadmap.course_id, first.title)
     roadmap.approved_at = datetime.now(timezone.utc)
     db.commit()
     return _roadmap_response(_get_roadmap(db, roadmap.id))

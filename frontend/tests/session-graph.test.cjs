@@ -23,7 +23,7 @@ test('legacy session identifiers are escaped in rendered attributes',()=>{
   const line=name=>script.split('\n').find(row=>row.startsWith('function '+name+'('));
   const id='lesson&one';
   const ctx=vm.createContext({state:{},positionsFor:()=>({positions:{[id]:{x:1,y:1}},width:200,height:200}),roadmapSvg:()=>''});
-  vm.runInContext(line('escape')+'\n'+line('roadmapCanvas'),ctx);
+  vm.runInContext(line('escapeHtml')+'\n'+line('roadmapCanvas'),ctx);
   const html=ctx.roadmapCanvas([{id,title:'Saved session',minutes:20}],[],null,null,true);
   assert.ok(html.includes('data-id="lesson&amp;one"'));
 });

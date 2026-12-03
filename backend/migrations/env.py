@@ -12,6 +12,7 @@ config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 target_metadata = Base.metadata
+FTS_TABLES = {"chunk_search"+suffix for suffix in ("","_idx","_docsize","_data","_content","_config")}
 
 
 def run_migrations_offline() -> None:
@@ -33,7 +34,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, include_name=lambda name,kind,parents: kind != "table" or name not in FTS_TABLES)
         with context.begin_transaction():
             context.run_migrations()
 
