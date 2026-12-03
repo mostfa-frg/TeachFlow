@@ -28,7 +28,7 @@ app = FastAPI(
     version="0.2.0",
 )
 @app.exception_handler(HTTPException)
-async def http_error_handler(_request, exc: HTTPException) -> JSONResponse:
+def http_error_handler(_request, exc: HTTPException) -> JSONResponse:
     detail = exc.detail if isinstance(exc.detail, str) else "Request could not be completed."
     return JSONResponse(
         status_code=exc.status_code,
@@ -38,7 +38,7 @@ async def http_error_handler(_request, exc: HTTPException) -> JSONResponse:
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error_handler(_request, exc: RequestValidationError) -> JSONResponse:
+def validation_error_handler(_request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
         status_code=422,
         content={
@@ -52,7 +52,7 @@ async def validation_error_handler(_request, exc: RequestValidationError) -> JSO
 
 
 @app.get("/", include_in_schema=False)
-async def prototype() -> FileResponse:
+def prototype() -> FileResponse:
     return FileResponse(
         Path(__file__).resolve().parents[2] / "frontend" / "index.html",
         headers={"Cache-Control": "no-cache"},
@@ -60,12 +60,12 @@ async def prototype() -> FileResponse:
 
 
 @app.get("/timing", include_in_schema=False)
-async def workflow_timing() -> FileResponse:
+def workflow_timing() -> FileResponse:
     return FileResponse(Path(__file__).resolve().parents[2] / "frontend" / "timing.html")
 
 
 @app.get("/assets/teachflow-logo.svg", include_in_schema=False)
-async def teachflow_logo() -> FileResponse:
+def teachflow_logo() -> FileResponse:
     return FileResponse(
         Path(__file__).resolve().parents[2] / "frontend" / "assets" / "teachflow-logo.svg",
         media_type="image/svg+xml",
