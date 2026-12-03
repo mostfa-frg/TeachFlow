@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+import anyio
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select, text
@@ -141,9 +142,9 @@ def log_change(db, review, entity, item, state):
     db.add(ApprovalEvent(course_id=course, entity_id=entity, item=item, state=state))
 
 
-async def structured(generator, context, schema, instructions):
+def structured(generator, context, schema, instructions):
     try:
-        answer = await generator.generate_structured(context, schema, instructions)
+        answer = anyio.run(generator.generate_structured, context, schema, instructions)
         return schema.model_validate(answer)
     except GeneratorNotConfigured:
         return None
@@ -154,7 +155,7 @@ async def structured(generator, context, schema, instructions):
 
 
 @router.post("/groups/{group_id}/sessions/{session_id}/reviews", status_code=201)
-async def upload_review(
+def upload_review(
     group_id: str,
     session_id: str,
     file: UploadFile = File(...),
@@ -163,7 +164,7 @@ async def upload_review(
 ):
     _, session = group_session(db, group_id, session_id)
     filename = Path(file.filename or "").name
-    transcript = decode_transcript(filename, await file.read(100_001))
+    transcript = decode_transcript(filename, file.file.read(100_001))
     lookup = select(SessionReview).filter_by(
         group_id=group_id, session_id=session_id, transcript=transcript
     ).order_by(SessionReview.created_at, SessionReview.id).limit(1)
@@ -178,7 +179,7 @@ async def upload_review(
     notice = ""
     goals = objectives(session)
     try:
-        generated = await structured(
+        generated = structured(
             generator, dict(objectives=goals, transcript=transcript), GeneratedCoverage,
             "Assess observed coverage per objective using exact quoted snippets. Explain briefly how each quote demonstrates the objective, or why evidence is insufficient. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
         )
@@ -284,7 +285,7 @@ def approve_review(key: str, confirmed: Coverage, db: Session = Depends(get_db))
 
 
 @router.post("/reviews/{key}/package")
-async def create_package(
+def create_package(
     key: str, db: Session = Depends(get_db), generator=Depends(get_roadmap_generator)
 ):
     row = get_record(db, SessionReview, key)
@@ -297,7 +298,7 @@ async def create_package(
     generated = None
     if not row.import_key:
         session = db.get(TeachingSession, row.session_id)
-        generated = await structured(
+        generated = structured(
             generator,
             dict(
                 session=session.title, objectives=objectives(session), findings=row.findings

@@ -92,7 +92,7 @@ def get_roadmap_generator() -> RoadmapGenerator:
 
 
 @router.get("/health", tags=["operations"])
-async def health() -> dict[str, str]:
+def health() -> dict[str, str]:
     return {"status": "ok", "service": "teachflow-api"}
 
 

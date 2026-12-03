@@ -3,6 +3,7 @@
 import re
 from typing import Literal
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 from sqlalchemy import select
@@ -145,7 +146,7 @@ def retrieve(db, course_id, group, question):
 
 
 @router.post("/courses/{course_id}/assistant")
-async def answer(
+def answer(
     course_id: str,
     request: Question,
     db: Session = Depends(get_db),
@@ -161,7 +162,7 @@ async def answer(
         sources.extend(s for s in previous if s["ref"] not in seen)
         sources = sources[:10]
     if request.conversation:
-        return await converse(db, course_id, group, request, sources, generator)
+        return converse(db, course_id, group, request, sources, generator)
     generator = selected_generator(request.profile, generator)
     refs = {s["ref"]: s for s in sources}
     insufficient = "Insufficient evidence. Upload a relevant course material, approve a roadmap, or update this group's progress."
@@ -178,7 +179,7 @@ async def answer(
         )
     if not sources:
         return dict(status="insufficient", answer=insufficient, references=[])
-    result = await structured(
+    result = structured(
         generator,
         dict(question=request.question, history=[t.model_dump() for t in request.history], sources=sources),
         Answer,
@@ -215,8 +216,8 @@ class TeachingReply(Strict):
 
 
 @router.post("/assistant")
-async def general_chat(request: Question, generator=Depends(get_roadmap_generator)):
-    reply = await structured(
+def general_chat(request: Question, generator=Depends(get_roadmap_generator)):
+    reply = structured(
         selected_generator(request.profile, generator), request.model_dump(exclude={"group_id", "profile"}), TeachingReply,
         "Answer naturally about any subject, including programming. Use fenced code blocks and give the conversation a short descriptive title. "
         "Use the conversation history for follow-up questions. You have no selected course "
@@ -237,7 +238,7 @@ class ConversationReply(TeachingReply):
     tool: Literal["course_context","web_search","github_trending","tech_blogs"] | None = None
 
 
-async def converse(db, course_id, group, request, sources, generator):
+def converse(db, course_id, group, request, sources, generator):
     from fastapi.encoders import jsonable_encoder
 
     course = db.get(Course, course_id)
@@ -270,7 +271,7 @@ async def converse(db, course_id, group, request, sources, generator):
     from app.suggestions import course_context
     from app.source_tools import public_sources
     client = selected_generator(request.profile, generator)
-    reply = await structured(client, context, ConversationReply, instructions)
+    reply = structured(client, context, ConversationReply, instructions)
     if reply and reply.tool:
         if reply.tool=="course_context":
             records,_ = course_context(db,course)
@@ -278,11 +279,11 @@ async def converse(db, course_id, group, request, sources, generator):
         elif not request.allow_public_tools:
             context["tool_result"] = {"warning":"Public sources were not enabled for this question."}
         else:
-            records,warnings = await public_sources(reply.tool,instructor_interests(db))
+            records,warnings = anyio.run(public_sources, reply.tool,instructor_interests(db))
             for i,item in enumerate(records):
                 sources.append(dict(ref=f"public:{i}",kind="public",label=item["title"],text=item["title"],url=item["url"]))
             context["tool_result"] = dict(sources=sources,warnings=warnings)
-        reply = await structured(client,context,ConversationReply,instructions+" Answer using the available tool result.")
+        reply = structured(client,context,ConversationReply,instructions+" Answer using the available tool result.")
     if not reply:
         return dict(answer="Live AI is unavailable. Configure the provider in the project .env and start the normal app. Group briefings still work locally.", references=[])
     refs = {s["ref"]:s for s in sources}

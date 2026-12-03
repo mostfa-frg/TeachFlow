@@ -4,6 +4,7 @@ from typing import Literal
 from urllib.parse import quote
 from uuid import uuid4
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -115,7 +116,7 @@ def course_context(db, course):
 
 
 @router.post("/generate")
-async def generate(
+def generate(
     course_id: str,
     db: Session = Depends(get_db),
     generator=Depends(get_roadmap_generator),
@@ -139,12 +140,12 @@ async def generate(
     interests = instructor_interests(db)
     warnings = []
     for tool in ("github_trending", "tech_blogs", "web_search"):
-        articles, issues = await public_sources(tool, interests)
+        articles, issues = anyio.run(public_sources, tool, interests)
         sources.update({i["url"]: i["title"] for i in articles})
         warnings.extend(issues)
     context = jsonable_encoder(context)
     session_ids = {row["id"] for row in context["sessions"]}
-    result = await structured(
+    result = structured(
         generator,
         dict(course=context, interests=interests, sources=sources),
         Proposals,
