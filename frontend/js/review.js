@@ -81,6 +81,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
       <details><summary>Transcript · ${escapeHtml(review.filename)}</summary><pre style="white-space:pre-wrap">${escapeHtml(review.transcript)}</pre></details>
       ${review.findings.map(f=>`<fieldset class="group" data-index="${f.objective_index}" ${locked?'disabled':''}><legend>${escapeHtml(review.objectives[f.objective_index])}</legend>
       <label>Coverage<select name="status">${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
+      <label>Evidence reasoning<textarea name="reason" maxlength="600">${escapeHtml(f.reason || '')}</textarea></label>
       <label>Confidence (0–1)<input name="confidence" type="number" step="0.01" min="0" max="1" value="${f.confidence}"></label>
       <div>${f.evidence.length?f.evidence.map(e=>`<blockquote>${escapeHtml(e.snippet)} <small>(${escapeHtml(evidencePosition(e,review.cues))}chars ${e.start}–${e.end})</small></blockquote>`).join(''):'No evidence found.'}</div>
       ${locked?'':`<label><input type="checkbox" name="confirmed"> Confirm this finding</label><button type="button" data-attach>Attach selected transcript text</button><label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
@@ -122,7 +123,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
           return {start,end,snippet:Array.from(review.transcript).slice(start,end).join('')};
         });
         return {objective_index:Number(field.dataset.index),status:field.querySelector('select').value,
-          confidence:Number(field.querySelector('[name=confidence]').value),evidence};
+          reason:field.querySelector('[name=reason]').value, confidence:Number(field.querySelector('[name=confidence]').value),evidence};
       });
       const saved=await reviewApi.save(review.id,findings);
       showReview(approve ? await reviewApi.approve(saved.id,saved.findings) : saved);

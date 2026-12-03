@@ -49,7 +49,7 @@ class Replay:
             return schema(answer="This is the offline demo. Ask for a group briefing here, or start the normal app with your model configured for open-ended discussion and session revisions.")
         if schema.__name__ == "TeachingReply":
             return schema(answer="Recorded demo reply: Start a lesson with one observable goal, model a worked example, then ask learners to apply it independently. For live replies to your own prompts, use the configured app.")
-        if schema.__name__ == "Coverage":
+        if schema.__name__ == "GeneratedCoverage":
             return schema.model_validate(recorded("review"))
         if schema.__name__ == "PackageDraft":
             return schema.model_validate(recorded("package"))

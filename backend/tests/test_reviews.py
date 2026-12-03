@@ -94,7 +94,7 @@ def test_review_reopen_delete_and_repeated_quote(client, monkeypatch):
         async def generate_structured(self,context,schema,instructions):
             if schema.__name__=="PackageDraft":
                 return dict.fromkeys(schema.model_fields,"Exercise")
-            return dict(findings=[dict(objective_index=i,status="covered",confidence=1,
+            return dict(findings=[dict(objective_index=i,status="covered",confidence=1,reason="The repeated term identifies the construct.",
                 evidence=[dict(snippet="loop",occurrence=2)]) for i in range(len(context["objectives"]))])
     course,_,rid=setup_graph(client,monkeypatch)
     s=client.post("/api/v1/roadmaps/"+rid+"/approve").json()["sessions"][0]
@@ -102,6 +102,7 @@ def test_review_reopen_delete_and_repeated_quote(client, monkeypatch):
     monkeypatch.setattr(router,"roadmap_generator",Provider())
     review=client.post(f"/api/v1/groups/{group['id']}/sessions/{s['id']}/reviews",
         files={"file":("lesson.txt","loop again loop")}).json()
+    assert review["findings"][0]["reason"] == "The repeated term identifies the construct."
     assert review["findings"][0]["evidence"][0]["start"]==11
     path="/api/v1/reviews/"+review["id"]
     client.post(path+"/approve",json={"findings":review["findings"]}).raise_for_status()

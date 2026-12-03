@@ -40,10 +40,19 @@ class Evidence(Strict):
 
 
 class Finding(Strict):
+    reason: str = Field(default="", max_length=600)
     objective_index: int = Field(ge=0)
     status: Literal["covered", "partial", "not observed", "unclear"]
     confidence: float = Field(ge=0, le=1)
     evidence: list[Evidence] = Field(max_length=10)
+
+
+class GeneratedFinding(Finding):
+    reason: str = Field(min_length=1, max_length=600, pattern=r"\S")
+
+
+class GeneratedCoverage(Strict):
+    findings: list[GeneratedFinding] = Field(max_length=20)
 
 
 class Coverage(Strict):
@@ -170,8 +179,8 @@ async def upload_review(
     goals = objectives(session)
     try:
         generated = await structured(
-            generator, dict(objectives=goals, transcript=transcript), Coverage,
-            "Assess observed coverage per objective using exact quoted snippets. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
+            generator, dict(objectives=goals, transcript=transcript), GeneratedCoverage,
+            "Assess observed coverage per objective using exact quoted snippets. Explain briefly how each quote demonstrates the objective, or why evidence is insufficient. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
         )
     except HTTPException as exc:
         if exc.status_code != 502:
@@ -212,6 +221,7 @@ def save_transcript(db, group_id, session, filename, transcript, generated=None,
             finding.evidence = located
             if not located and finding.status in ("covered", "partial"):
                 finding.status, finding.confidence = "unclear", 0
+                finding.reason = "The proposed quote could not be located in the transcript."
     result = generated or Coverage(
         findings=[
             Finding(objective_index=i, status="unclear", confidence=0, evidence=[])

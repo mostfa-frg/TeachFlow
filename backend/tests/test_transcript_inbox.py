@@ -35,8 +35,8 @@ def test_upload_and_review_timestamp_offsets(client, transcript_route, extension
     class SubtitleProvider:
         async def generate_structured(self, context, schema, instructions):
             calls.append(schema.__name__)
-            if schema.__name__ == "Coverage":
-                return {"findings": [dict(objective_index=i,status="unclear",confidence=0,evidence=[]) for i in range(len(context["objectives"]))]}
+            if schema.__name__ == "GeneratedCoverage":
+                return {"findings": [dict(objective_index=i,status="unclear",confidence=0,reason="No objective was demonstrated.",evidence=[]) for i in range(len(context["objectives"]))]}
             return dict.fromkeys(schema.model_fields, "Practice functions")
     monkeypatch.setattr(router, "roadmap_generator", SubtitleProvider())
     url, _, _, _ = transcript_route
@@ -51,7 +51,7 @@ def test_upload_and_review_timestamp_offsets(client, transcript_route, extension
     assert client.get(review_url).json()["cues"] == [cue]
     client.post(review_url + "/approve",json={"findings":review["findings"]}).raise_for_status()
     assert client.post(review_url + "/package").json()["mode"] == "ai"
-    assert calls == ["Coverage", "PackageDraft"]
+    assert calls == ["GeneratedCoverage", "PackageDraft"]
     assert client.post(url, files={"file": (f"invalid.{extension}", "just text")}).status_code == 422
     assert client.post(url, files={"file": (f"large.{extension}", b"a" * 100_001)}).status_code == 413
 
