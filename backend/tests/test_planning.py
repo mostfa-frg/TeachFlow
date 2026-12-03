@@ -51,3 +51,35 @@ def test_startup_interrupts_queued_and_running_jobs_only(client, monkeypatch):
             assert row.checkpoints=={"keep":1}
     finally:
         dependency.close()
+
+
+def test_reduction_tree_bounds_fan_in_and_checks_citations():
+    job = PlanningJob(id="tree", checkpoints={})
+    db = SimpleNamespace(add=lambda row: None, commit=lambda: None)
+    client = SimpleNamespace(config=SimpleNamespace(llm_model="test"), last_tokens=None)
+    sizes = []
+
+    async def respond(context, schema, prompt):
+        if "passages" in context:
+            return SourceOutline(outline="Topic", chunk_ids=[context["passages"][0]["id"]])
+        sizes.append(len(context["outlines"]))
+        if schema is RoadmapProposal:
+            return schema.model_validate(sample_proposal())
+        return SourceOutline(outline="Combined topics", chunk_ids=context["outlines"][0]["chunk_ids"])
+
+    client.generate_structured = respond
+    planner = Planner(db, job, SimpleNamespace(clients={"primary": client}))
+    chunks = [dict(id=f"c{i}", material_id=f"m{i}", text="Topic") for i in range(17)]
+    asyncio.run(planner.generate({"chunks": chunks}))
+    assert sizes == [4, 4, 4, 4, 4, 2]
+
+
+def test_call_limit_stops_before_another_provider_request():
+    from app.services import consume_roadmap_call, roadmap_calls
+    token = roadmap_calls.set(iter(range(1)))
+    try:
+        consume_roadmap_call()
+        with pytest.raises(HTTPException, match="call limit"):
+            consume_roadmap_call()
+    finally:
+        roadmap_calls.reset(token)

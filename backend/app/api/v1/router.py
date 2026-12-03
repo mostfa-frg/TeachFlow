@@ -556,6 +556,8 @@ def generate_roadmap(
             "ids only from the supplied materials. Topic dependencies form a DAG."
         ),
     }
+    from app.services import roadmap_calls, ROADMAP_CALL_LIMIT
+    budget = roadmap_calls.set(iter(range(ROADMAP_CALL_LIMIT)))
     try:
         known_material_ids = {material["id"] for material in material_context}
         proposal: RoadmapProposal | None = None
@@ -650,6 +652,9 @@ def generate_roadmap(
             "The configured AI provider could not be reached. Check LLM_BASE_URL "
             "and network connectivity.",
         ) from exc
+
+    finally:
+        roadmap_calls.reset(budget)
 
     previous = db.scalar(
         select(RoadmapVersion.version_number)

@@ -1,6 +1,8 @@
 import asyncio
 import json
 from collections import defaultdict, deque
+from contextvars import ContextVar
+from fastapi import HTTPException
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +16,16 @@ from app.core.config import Settings, settings
 from app.schemas import RoadmapProposal
 from app.roadmap_batches import passage_batches, subdivide, combine
 from pydantic import ValidationError
+
+
+ROADMAP_CALL_LIMIT = 32
+roadmap_calls = ContextVar("roadmap_calls", default=None)
+
+
+def consume_roadmap_call():
+    remaining = roadmap_calls.get()
+    if remaining is not None and next(remaining, None) is None:
+        raise HTTPException(422, f"Roadmap generation reached its {ROADMAP_CALL_LIMIT}-call limit. Resume a planning job to reuse saved outlines, or submit fewer materials.")
 
 
 class GeneratorNotConfigured(RuntimeError):
@@ -189,6 +201,7 @@ class OpenAICompatibleRoadmapGenerator:
                 "json_schema": {"name": "roadmap", "strict": True,
                                 "schema": strict_roadmap_schema(schema.model_json_schema())},
             }
+        consume_roadmap_call()
         async with httpx.AsyncClient(timeout=self.config.llm_timeout_seconds) as client:
             response = await client.post(
                 f"{self.config.llm_base_url}/{endpoint}",

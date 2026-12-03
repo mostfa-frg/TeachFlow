@@ -29,7 +29,7 @@ active = set()
 
 class SourceOutline(BaseModel):
     outline: str = Field(min_length=1, max_length=1800)
-    chunk_ids: list[str] = Field(min_length=1)
+    chunk_ids: list[str] = Field(min_length=1, max_length=16)
 
 
 class Planner:
@@ -84,6 +84,32 @@ class Planner:
                 self.job.checkpoints = {**self.job.checkpoints, key:outline}
                 self.db.commit()
             outlines.append(outline)
+        level = 0
+        while len(outlines) > 4:
+            level += 1
+            reduced = []
+            for start in range(0, len(outlines), 4):
+                children = outlines[start:start + 4]
+                if len(children) == 1:
+                    reduced.extend(children)
+                    continue
+                key = "reduce:" + hashlib.sha256(json.dumps(children, sort_keys=True).encode()).hexdigest()
+                summary = self.job.checkpoints.get(key)
+                if summary is None:
+                    allowed = {cid for child in children for cid in child["chunk_ids"]}
+                    def verify_summary(value):
+                        if set(value.chunk_ids) - allowed:
+                            raise InvalidRoadmap("Unknown citation in combined outline.")
+                    stage = f"Combining outline level {level}, section {start // 4 + 1}"
+                    self.job.message = stage
+                    self.db.commit()
+                    result = await self.call(stage, {"outlines": children}, SourceOutline,
+                        "Merge these outlines. Preserve concepts, objectives and prerequisites. Cite representative supplied chunk IDs.", verify_summary)
+                    summary = dict(**result.model_dump(), chunk_materials={cid: sources[cid] for cid in result.chunk_ids})
+                    self.job.checkpoints = {**self.job.checkpoints, key: summary}
+                    self.db.commit()
+                reduced.append(summary)
+            outlines = reduced
         self.job.message = "Building one course outline from the saved material outlines"
         self.db.commit()
         def verify_plan(plan):
