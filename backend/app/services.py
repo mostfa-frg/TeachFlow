@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections import defaultdict, deque
+from collections import deque
 from contextvars import ContextVar
 from fastapi import HTTPException
 from pathlib import Path
@@ -270,29 +270,6 @@ def validate_roadmap(
         validate_session_graph(proposal)
     except ValueError as exc:
         raise InvalidRoadmap(str(exc)) from exc
-    outgoing: dict[str, list[str]] = defaultdict(list)
-    indegree = {topic_id: 0 for topic_id in topic_ids}
-    edges: set[tuple[str, str]] = set()
-    for edge in proposal.dependencies:
-        source, target = edge.prerequisite_topic_id, edge.dependent_topic_id
-        if source not in topic_ids or target not in topic_ids or source == target:
-            raise InvalidRoadmap("Dependencies must link two different existing topics.")
-        if (source, target) in edges:
-            raise InvalidRoadmap("Duplicate topic dependencies are not allowed.")
-        edges.add((source, target))
-        outgoing[source].append(target)
-        indegree[target] += 1
-    queue = deque(topic_id for topic_id, degree in indegree.items() if degree == 0)
-    visited = 0
-    while queue:
-        current = queue.popleft()
-        visited += 1
-        for dependent in outgoing[current]:
-            indegree[dependent] -= 1
-            if indegree[dependent] == 0:
-                queue.append(dependent)
-    if visited != len(topic_ids):
-        raise InvalidRoadmap("Topic dependencies contain a cycle.")
 
 
 def extract_document(path: Path, extension: str) -> tuple[str, bool]:
