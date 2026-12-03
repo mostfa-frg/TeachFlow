@@ -14,6 +14,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     } catch (error) {
       status.textContent = reportFailure(label,error) + ' ';
       const retry = document.createElement('button');
+      retry.className = 'btn';
       retry.textContent = 'Retry';
       retry.onclick = () => perform(label,lastAction);
       status.append(retry);
@@ -25,19 +26,86 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
   const modeLabel = mode => mode==='manual' ? 'Manual review draft' : 'AI-generated proposal';
   async function list() {
     const rows = await reviewApi.list(route.group,route.session);
-    body.innerHTML = `<h2>Session transcripts</h2><label>Synthetic transcript (TXT, MD, VTT or SRT, up to 100 KB)
-      <input id="transcript-file" type="file" accept=".txt,.md,.vtt,.srt"></label><button type="button" class="btn" id="upload-transcript">Review transcript</button>
-      <details class="update-finding"><summary>Import automatically from a local folder</summary>
-      <p>With the transcript inbox enabled, save an export in the inbox subfolder below. New files appear here as manual review drafts.</p>
-      <p><code>${escapeHtml(route.group)}/${escapeHtml(route.session)}/</code></p></details>
-      ${rows.map(r=>`<p><button class="btn" data-review="${escapeHtml(r.id)}">${escapeHtml(r.filename)} · ${escapeHtml(r.state)}</button></p>`).join('')||'<p>No transcript reviews yet.</p>'}`;
-    body.querySelector('#upload-transcript').onclick = () => perform('Could not review the transcript', async()=>{
-      const file = body.querySelector('input').files[0];
-      if (!file) throw new Error('Choose a transcript first.');
-      showReview(await reviewApi.upload(route.group,route.session,file));
-      await changed();
+    body.innerHTML = `<header class="transcript-heading"><h1>Session transcripts</h1><p data-session-name></p></header>
+      <div class="transcript-imports">
+        <section class="transcript-card"><h2>Import a transcript</h2>
+          <p>Select a TXT, MD, VTT or SRT file up to 100 KB. Review it against this session’s objectives.</p>
+          <label class="btn primary transcript-picker">Import transcript<input id="transcript-file" type="file" accept=".txt,.md,.vtt,.srt"></label>
+          <div class="transcript-selection" hidden><span data-filename></span> <button type="button" class="btn" id="upload-transcript">Review transcript</button></div>
+        </section>
+        <section class="transcript-card transcript-auto"><h2>Automatic folder import</h2>
+          <p>Save exports to this session’s folder. TeachFlow picks them up while it’s running and creates local review drafts.</p>
+          <details open><summary>Folder setup</summary><div data-folder-guide role="region" aria-label="Folder setup instructions">Checking inbox settings…</div></details>
+        </section>
+      </div>
+      <section class="transcript-reviews"><header><h2>Transcript reviews</h2><button type="button" class="btn" data-refresh>Refresh reviews</button></header>
+      <div data-review-list></div></section>`;
+    const reviews = body.querySelector('[data-review-list]');
+    function showRows(rows) {
+      reviews.innerHTML = rows.map(r=>`<button class="btn transcript-record" data-review="${escapeHtml(r.id)}"><strong>${escapeHtml(r.filename)}</strong><span>${escapeHtml(r.state)}</span></button>`).join('') || '<p>Your imported transcripts will appear here.</p>';
+    }
+    showRows(rows);
+    const picker = body.querySelector('#transcript-file');
+    const upload = body.querySelector('#upload-transcript');
+    picker.onchange = () => {
+      const file = picker.files[0];
+      body.querySelector('.transcript-selection').hidden = !file;
+      body.querySelector('[data-filename]').textContent = file?.name || '';
+    };
+    upload.onclick = () => {
+      const file = picker.files[0];
+      if (file) perform('Could not review the transcript', async()=>{
+        showReview(await reviewApi.upload(route.group, route.session, file));
+        await changed();
+      });
+    };
+    body.querySelector('[data-refresh]').onclick = () => perform('Could not refresh reviews', async()=>{
+      showRows(await reviewApi.list(route.group,route.session));
     });
-    body.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>perform('Could not open the transcript review', async()=>showReview(await reviewApi.read(b.dataset.review))));
+    reviews.onclick = event => {
+      const row = event.target.closest('[data-review]');
+      if (row) perform('Could not open the transcript review', async()=>showReview(await reviewApi.read(row.dataset.review)));
+    };
+    const guide = body.querySelector('[data-folder-guide]');
+    const caption = body.querySelector('[data-session-name]');
+    const path = '/groups/'+route.group+'/sessions/'+route.session+'/transcript-folder';
+    async function setup(method) {
+      try {
+        const info = await apiRequest(path, {method});
+        caption.textContent = info.group + ' · ' + info.session;
+        const ready = info.state === 'ready';
+        const first = info.state === 'disabled'
+          ? 'Create an inbox folder on the computer running TeachFlow. Set its path in the project’s <code>.env</code>, for example <code>TRANSCRIPT_WATCH_DIR=C:/TeachFlow/Transcripts</code>. Restart TeachFlow and reopen this session.'
+          : info.state === 'missing' ? 'Create the configured inbox folder: <code>'+escapeHtml(info.path)+'</code>. Then refresh this page.'
+          : 'Your transcript inbox is configured.';
+        guide.innerHTML = `<ol><li>${first}</li><li>${ready?'Copy the folder path. Its two IDs identify this group and session so each export goes to the right review.':'Choose <strong>Create session folder</strong> once the inbox is configured.'}
+          ${info.state === 'unprepared'?'<button type="button" class="btn" data-prepare>Create session folder</button>':''}
+          ${ready?'<label>Session folder path<input readonly data-path></label><button class="btn" type="button" data-copy>Copy folder path</button>':''}
+          </li><li>Set your transcription app’s export location to that folder, or save finished transcripts there. After a few seconds, select <strong>Refresh reviews</strong> to see new drafts.</li></ol>
+          <p class="folder-feedback" role="status"></p>`;
+        const prepare = guide.querySelector('[data-prepare]');
+        if (prepare) prepare.onclick = () => {prepare.disabled=true; setup('POST');};
+        if (ready) {
+          const field = guide.querySelector('[data-path]');
+          field.value = info.path;
+          guide.querySelector('[data-copy]').onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(info.path);
+              guide.querySelector('[role=status]').textContent = 'Folder path copied.';
+            } catch {
+              field.focus(); field.select();
+              guide.querySelector('[role=status]').textContent = 'The path is selected. Use your copy shortcut.';
+            }
+          };
+        }
+      } catch (error) {
+        guide.textContent = error.message + ' ';
+        const retry = document.createElement('button');
+        retry.type='button'; retry.className='btn'; retry.textContent='Retry folder setup';
+        retry.onclick=()=>setup('GET'); guide.append(retry);
+      }
+    }
+    await setup('GET');
   }
 
   function evidencePosition(quote, cues = []) {

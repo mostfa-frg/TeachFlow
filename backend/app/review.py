@@ -1,5 +1,6 @@
 """Local transcript evidence, editable proposals and explicit approval transitions."""
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -366,6 +367,42 @@ def edit_item(key: str, item: str, request: ItemEdit, db: Session = Depends(get_
         log_change(db, review, key, "package", "approved")
     db.commit()
     return package_json(row)
+
+
+def transcript_folder(db, group_id, session_id, prepare=False):
+    group, session = group_session(db, group_id, session_id)
+    setting = os.getenv("TRANSCRIPT_WATCH_DIR")
+    info = dict(group=group.name, session=session.title, path=None, state="disabled")
+    if not setting:
+        if prepare:
+            raise HTTPException(409, "Set TRANSCRIPT_WATCH_DIR and restart TeachFlow first.")
+        return info
+    root = Path(setting).resolve()
+    if not root.is_dir():
+        if prepare:
+            raise HTTPException(409, "Create the configured transcript inbox first.")
+        return dict(info, state="missing", path=str(root))
+    folder = root
+    for part in (group.id, session.id):
+        folder = folder / part
+        if folder.resolve() != folder or (folder.exists() and not folder.is_dir()):
+            raise HTTPException(409, "The session inbox must use regular folders.")
+        if prepare:
+            try:
+                folder.mkdir(exist_ok=True)
+            except OSError as exc:
+                raise HTTPException(409, "TeachFlow could not create the folder. Check inbox write permissions.") from exc
+    return dict(info, path=str(folder), state="ready" if folder.is_dir() else "unprepared")
+
+
+@router.get("/groups/{group_id}/sessions/{session_id}/transcript-folder")
+def folder_status(group_id: str, session_id: str, db: Session = Depends(get_db)):
+    return transcript_folder(db, group_id, session_id)
+
+
+@router.post("/groups/{group_id}/sessions/{session_id}/transcript-folder")
+def prepare_folder(group_id: str, session_id: str, db: Session = Depends(get_db)):
+    return transcript_folder(db, group_id, session_id, prepare=True)
 
 
 @router.get("/groups/{group_id}/sessions/{session_id}/reviews")
