@@ -64,7 +64,7 @@ def verify(url, course):
         with page.expect_response(lambda response: response.url.endswith("/benchmark")) as saved:
             loops.get_by_role("button", name="Save target").click()
         assert saved.value.ok and saved.value.json()["target_date"] == "2020-01-02", saved.value.text()
-        expect(loops).to_contain_text("behind")
+        expect(loops.get_by_label("Target date")).to_have_value("2020-01-02")
         page.reload()
         expect(page.locator("#course-select")).to_have_value(course)
         action("roadmap").click()

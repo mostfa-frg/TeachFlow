@@ -29,7 +29,7 @@ function workspaceView(screen, course, group, escapeHtml, loadStatus = 'ready') 
     rows = (course?.topics || []).map((s,i)=>`<article class="group" data-key="${escapeHtml(s.id)}"><button class="btn" data-action="open-session" data-id="${escapeHtml(s.id)}">${i+1}. ${escapeHtml(s.title)}</button>
     <p>${escapeHtml(s.description)}</p><ul>${(course.edges||[]).filter(e=>e[1]===s.id).map(e=>`<li>${escapeHtml(e[2]||'prerequisite')} from ${escapeHtml(course.topics.find(t=>t.id===e[0])?.title || e[0])}</li>`).join('')}</ul></article>`);
   } else {
-    rows = (facts?.sessions || []).map(s=>`<article class="group" data-key="${escapeHtml(s.session_id)}"><h3>${escapeHtml(s.title)}</h3><p>${escapeHtml(s.state)} · ${escapeHtml(s.status)}</p>
+    rows = (facts?.sessions || []).map(s=>`<article class="group" data-key="${escapeHtml(s.session_id)}"><h3>${escapeHtml(s.title)}</h3><p>${escapeHtml(s.state)}</p>
       <label>Target date<input type="date" value="${escapeHtml(s.target_date || '')}"></label>
       <button class="btn" data-action="save-target" data-id="${escapeHtml(s.session_id)}">Save target</button></article>`);
   }

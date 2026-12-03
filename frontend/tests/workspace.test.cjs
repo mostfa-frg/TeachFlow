@@ -47,7 +47,7 @@ test('the selected course exposes a distinct open action for every pending propo
 test('benchmark inputs stay hidden until the saved targets finish loading', () => {
   const context = load('workspace');
   const course = {name:'Python', overview:{monday:{sessions:[{
-    title:'Loops', session_id:'loops', state:'upcoming', status:'on track', target_date:'2026-12-07'
+    title:'Loops', session_id:'loops', state:'upcoming', target_date:'2026-12-07'
   }]}}};
   const view = status => context.workspaceView('roadmap-progress', course, {id:'monday'}, String, status);
   assert.match(view('loading'), /role="status"/);

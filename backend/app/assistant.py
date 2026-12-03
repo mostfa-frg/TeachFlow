@@ -104,7 +104,7 @@ def retrieve(db, course_id, group, question):
             label = (
                 group.name + " · " + row["title"] + " · group progress and benchmark"
             )
-            text = f"{group.name}: {row['title']} is {row['state']}. Benchmark: {row['status']}. Target date: {row['target_date'] or 'unset'}."
+            text = f"{group.name}: {row['title']} is {row['state']}. Target date: {row['target_date'] or 'unset'}."
             add("group:" + group.id + ":" + row["session_id"], "group", label, text)
         for reminder in overview["reminders"]:
             text = f"{group.name} must complete {reminder['missing']} before {reminder['session']}."
