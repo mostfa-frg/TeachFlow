@@ -43,7 +43,7 @@ async def read_source(client, source, topics):
             )
         if url != "https://api.search.brave.com/res/v1/web/search":
             raise ValueError("Review the configured search endpoint.")
-        params, headers = {"q": " OR ".join(topics)[:2000], "count": 6}, {
+        params, headers = {"q": " OR ".join(topics), "count": 6}, {
             "X-Subscription-Token": key
         }
     async with client.stream(
@@ -89,6 +89,17 @@ async def read_source(client, source, topics):
     ][:8]
 
 
+def search_batches(interests):
+    """Fit complete public interests into short queries without dropping later entries."""
+    batch = []
+    for interest in interests:
+        if batch and len(" OR ".join([*batch, interest])) > 400:
+            yield batch
+            batch = []
+        batch.append(interest)
+    yield batch
+
+
 async def public_sources(tool, topics):
     sources = [
         s for s in json.loads(CONFIG.read_text()) if s["enabled"] and s["tool"] == tool
@@ -99,7 +110,9 @@ async def public_sources(tool, topics):
     async with public_client() as client:
         for source in sources:
             try:
-                items.extend(await read_source(client, source, topics))
+                batches = search_batches(topics) if tool == "web_search" else [topics]
+                for batch in batches:
+                    items.extend(await read_source(client, source, batch))
             except (httpx.HTTPError, ValueError, ElementTree.ParseError, KeyError):
                 warnings.append(
                     "Could not read " + source["name"] + ". Check source configuration."

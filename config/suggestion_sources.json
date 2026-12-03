@@ -1,7 +1,14 @@
 [
-  {"tool":"github_trending","name":"GitHub Trending","url":"https://github.com/trending","enabled":false},
-  {"tool":"tech_blogs","name":"Python Insider","url":"https://blog.python.org/feeds/posts/default","enabled":false},
-  {"tool":"tech_blogs","name":"GitHub Engineering","url":"https://github.blog/engineering/feed/","enabled":false},
-  {"tool":"tech_blogs","name":"Hugging Face Blog","url":"https://huggingface.co/blog/feed.xml","enabled":false},
-  {"tool":"web_search","name":"Brave Search","url":"https://api.search.brave.com/res/v1/web/search","enabled":false}
+  {
+    "tool": "github_trending",
+    "name": "GitHub Trending",
+    "url": "https://github.com/trending",
+    "enabled": false
+  },
+  {
+    "tool": "web_search",
+    "name": "Brave Search",
+    "url": "https://api.search.brave.com/res/v1/web/search",
+    "enabled": false
+  }
 ]

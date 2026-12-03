@@ -182,3 +182,26 @@ def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
         course = client.post("/api/v1/courses", json={"name": name}).json()["id"]
         client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
     assert calls.count(("web_search", interests)) == 2
+
+
+def test_brave_receives_all_saved_interests(monkeypatch):
+    import asyncio
+    import httpx
+    from app.source_tools import read_source, search_batches
+
+    terms = ["first entered topic", "a" * 200, "b" * 200, "https://studio.example/blog"]
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "fixture")
+    queries = []
+
+    def respond(request):
+        queries.append(request.url.params["q"])
+        return httpx.Response(200, json={"web": {"results": []}})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            for batch in search_batches(terms):
+                await read_source(client, {"tool": "web_search", "url": "https://api.search.brave.com/res/v1/web/search"}, batch)
+
+    asyncio.run(run())
+    assert [term for query in queries for term in query.split(" OR ")] == terms
+    assert all(len(query) <= 400 for query in queries)
