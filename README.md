@@ -75,6 +75,6 @@ Material uploads are indexed in SQLite FTS5. For semantic retrieval, install sen
 
 ## Suggestions and assistant tools
 
-Open **Suggestions → Your public interests** to add a technology, topic or blog. Each saved interest has Edit and Remove controls. TeachFlow saves them for the local instructor across courses and restarts.
+Open **Suggestions** to add a technology, topic or blog. Choose **Show all interests** to see saved entries. Hover over an entry or focus its × button to remove it. TeachFlow saves them for the local instructor across courses and restarts.
 
 Review the proposed sources in `config/suggestion_sources.json`. Each source is disabled until you enable it. Brave Search also requires `BRAVE_SEARCH_API_KEY` and sends only the instructor-entered public focus topics. You can also enable GitHub Trending or configure a reviewed RSS/Atom feed with the tech_blogs tool. Generating suggestions sends the course context, including group progress and approved coverage evidence, to your configured model. Approving an insertion or content addition edits the shared active plan for all groups. Later items are retained for planning.
