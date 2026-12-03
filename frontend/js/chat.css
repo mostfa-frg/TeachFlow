@@ -72,3 +72,25 @@
 .interest-editor li button{background:transparent;border:0;text-decoration:underline;color:var(--text);padding:.25rem}
 .interest-editor label{display:block;font-weight:600;margin-bottom:.4rem}
 .interest-entry input{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:.7rem .85rem;width:min(28rem,100%);min-width:0}
+
+.transcript-heading h1,.transcript-card h2,.transcript-reviews h2{margin:0}
+.transcript-heading p,.transcript-card p,.transcript-reviews p{color:var(--sub);line-height:1.55}
+.transcript-imports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem;margin:1.25rem 0 2rem;align-items:start}
+.transcript-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:clamp(1rem,2vw,1.6rem);min-width:0}
+.transcript-auto{background:#f1f5f1;border-color:#d3ded6}
+.transcript-auto summary{cursor:pointer;font-weight:650;color:#345544;padding:.4rem 0}
+.transcript-auto ol{padding-left:1.5rem;margin:.75rem 0}
+.transcript-auto li{padding-left:.25rem;margin:.65rem 0;overflow-wrap:anywhere}
+.transcript-auto li::marker{font-weight:700;color:#456451}
+.transcript-auto code{font-size:.9em;overflow-wrap:anywhere}
+.transcript-auto li label{display:block;font-weight:600;margin:.6rem 0}
+.transcript-auto input{width:100%;padding:.55rem;border:1px solid var(--border);border-radius:8px;font:inherit}
+.transcript-picker{position:relative;overflow:hidden;display:inline-flex;cursor:pointer}
+.transcript-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.transcript-picker:focus-within{outline:3px solid var(--focus);outline-offset:3px}
+.transcript-selection:not([hidden]),.transcript-reviews header,.transcript-record{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.transcript-selection{margin-top:1rem;overflow-wrap:anywhere}
+.transcript-reviews header,.transcript-record{justify-content:space-between}
+.transcript-record{width:100%;margin-top:.6rem;text-align:left}
+.transcript-record span{color:var(--sub)}
+.folder-feedback:empty,#review-workspace>p:empty{display:none}

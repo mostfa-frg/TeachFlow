@@ -82,24 +82,9 @@ def verify(url, course):
         expect(page.get_by_role("heading", name="functions.md")).to_be_visible()
         expect(page.get_by_text("Functions, lines", exact=False).first).to_be_visible()
         action("roadmap").click()
-        action("roadmap-list").click()
-        page.get_by_role("button", name="1. Functions").press("Enter")
-        expect(page.locator("#session-detail-panel")).to_contain_text(
-            "Explain function arguments"
-        )
-        action("roadmap-progress").click()
-        expect(page.get_by_role("heading", name="Group benchmarks")).to_be_visible()
-        loops = page.locator("article", has=page.get_by_role("heading", name="Loops", exact=True))
-        loops.get_by_label("Target date").fill("2020-01-02")
-        with page.expect_response(lambda response: response.url.endswith("/benchmark")) as saved:
-            loops.get_by_role("button", name="Save target").click()
-        assert saved.value.ok and saved.value.json()["target_date"] == "2020-01-02", saved.value.text()
-        expect(loops.get_by_label("Target date")).to_have_value("2020-01-02")
-        page.reload()
-        expect(page.locator("#course-select")).to_have_value(course)
-        action("roadmap").click()
-        action("roadmap-progress").click()
-        expect(loops.get_by_label("Target date")).to_have_value("2020-01-02")
+        expect(page.locator('[data-action="roadmap-list"], [data-action="roadmap-progress"]')).to_have_count(0)
+        page.locator('[data-action="select-node"][data-id="functions"]').press("Enter")
+        expect(page.locator("#session-detail-panel")).to_contain_text("Explain function arguments")
         action("approvals").click()
         expect(page.get_by_role("heading", name="Approval history")).to_be_visible()
         expect(page.get_by_text("No records to show.")).to_be_visible()
@@ -167,6 +152,10 @@ def verify(url, course):
         action("roadmap").click()
         page.locator("[data-action=select-node][data-id=functions]").click()
         action("open-session-review").click()
+        expect(page.get_by_role("heading", name="Automatic folder import")).to_be_visible()
+        expect(page.get_by_role("region", name="Folder setup instructions")).to_contain_text("TRANSCRIPT_WATCH_DIR")
+        expect(page.get_by_role("button", name="Review transcript", exact=True)).to_be_hidden()
+        page.get_by_role("button", name="Refresh reviews").click()
         page.locator("#transcript-file").set_input_files(
             str(EXAMPLES / "transcript.txt")
         )
@@ -296,10 +285,10 @@ def verify(url, course):
         action("approve").click()
         expect(action("edit-roadmap")).to_be_visible()
         page.set_viewport_size({"width": 390, "height": 844})
-        action("roadmap-list").click()
-        expect(
-            page.get_by_role("button", name="3. Unsaved session title")
-        ).to_be_visible()
+        mobile_session = page.locator('[data-action="select-node"]').filter(has_text="Unsaved session title")
+        mobile_session.scroll_into_view_if_needed()
+        mobile_session.press("Enter")
+        expect(page.locator("#session-detail-panel")).to_contain_text("Unsaved session title")
         assert not errors, errors
         from navigation_browser import verify_navigation
 
@@ -335,5 +324,5 @@ def verify(url, course):
                        - (120 - float(row.locator("td").nth(2).inner_text()))) < 0.11
         browser.close()
         print(
-            "PASS · Chromium setup, regeneration, toast typing, keyboard list, mobile list, reviews, approvals, assistant retry and citations"
+            "PASS · Chromium setup, regeneration, toast typing, keyboard and mobile roadmap, reviews, approvals, assistant retry and citations"
         )

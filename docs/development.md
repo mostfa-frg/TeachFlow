@@ -84,9 +84,10 @@ The transcript review upload endpoint accepts UTF-8 TXT, MD, VTT and SRT up to
 timestamps in review detail. Uploaded TXT, MD, VTT and SRT transcripts are sent to the configured provider for live analysis. Follow-up generation sends the approved findings.
 
 For automatic imports, open **Session transcripts** on an approved session.
-Expand **Import automatically from a local folder** to find its
-`<group-id>/<session-id>/` path. Create those subfolders under
-`TRANSCRIPT_WATCH_DIR` and save a supported export there. The server checks
+After setting the inbox path in the repository-root `.env`, restart TeachFlow.
+Under **Automatic folder import**, select **Create session folder**, then **Copy folder path**.
+Set that folder as the destination for your transcription app’s exports.
+Select **Refresh reviews** to see newly imported drafts. The server checks
 every three seconds and imports stable copies into Approvals as manual review
 drafts. Original files stay in place. Each group's session deduplicates unchanged
 content across restarts. Use the new session folder if the approved roadmap is
