@@ -79,3 +79,15 @@ def test_graph_backfill_preserves_legacy_edges_and_order(monkeypatch):
         assert conn.exec_driver_sql("SELECT count(*) FROM session_topics").scalar() == 3
         assert conn.exec_driver_sql("SELECT count(*) FROM topic_dependencies").scalar() == 1
         assert conn.exec_driver_sql("SELECT id FROM teaching_sessions ORDER BY sort_order").scalars().all() == ["a","b","c"]
+
+
+def test_upgrade_head_and_check(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    backend = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, DATABASE_URL="sqlite:///" + (tmp_path / "schema.db").as_posix(),
+               TEACHFLOW_DATA_DIR=str(tmp_path))
+    for args in (["upgrade", "head"], ["check"]):
+        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=backend, env=env, check=True)

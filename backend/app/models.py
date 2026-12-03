@@ -38,6 +38,12 @@ class TimestampMixin:
     )
 
 
+class InstructorPreferences(Base):
+    __tablename__ = "instructor_preferences"
+    instructor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    interests: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
 class Course(TimestampMixin, Base):
     __tablename__ = "courses"
 
@@ -99,7 +105,7 @@ class Material(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(
-        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+        ForeignKey("courses.id", ondelete="CASCADE")
     )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     media_type: Mapped[str | None] = mapped_column(String(120))
@@ -327,6 +333,7 @@ class FollowUp(TimestampMixin, Base):
 
 class ApprovalEvent(Base):
     __tablename__ = "approval_events"
+    __table_args__ = (Index("ix_approval_events_course_time", "course_id", "timestamp"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
     entity_id: Mapped[str] = mapped_column(String(36))
@@ -347,7 +354,9 @@ class PlanningJob(Base):
 
 class AIRun(Base):
     __tablename__ = "ai_runs"
-    __table_args__ = (Index("ix_ai_run_job","job_id"),)
+    __table_args__ = (Index("ix_ai_run_job","job_id"),
+                      CheckConstraint("latency_ms >= 0", name="ck_ai_run_latency"),
+                      CheckConstraint("tokens IS NULL OR tokens >= 0", name="ck_ai_run_tokens"))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     job_id: Mapped[str] = mapped_column(ForeignKey("planning_jobs.id", ondelete="CASCADE"))
     stage: Mapped[str] = mapped_column(String(100))
