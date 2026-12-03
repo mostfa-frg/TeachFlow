@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import settings
 from app.ingestion import CODE_TYPES, document_chunks, calendar_preview, index_legacy_exports
 from app.graph import as_proposal, write_graph, preserve_legacy_fields
-from app.focus_discovery import enqueue, first_session_title
 from app.db import get_db
 from app.models import (
     ApprovalEvent, Course,
@@ -159,8 +158,7 @@ def update_course(
     if not course:
         raise HTTPException(404, "Course not found.")
     for key, value in request.model_dump().items():
-        if key != "focus_topics" or key in request.model_fields_set:
-            setattr(course, key, value)
+        setattr(course, key, value)
     db.commit()
     return get_course(course_id, db)
 
@@ -180,9 +178,6 @@ def create_group(
     db.add(group)
     try:
         db.flush()
-        title = first_session_title(db, course_id)
-        if title or not setup:
-            enqueue(db, course_id, group.id, title or "")
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -874,9 +869,6 @@ def approve_roadmap(roadmap_id: str, confirmation: str | None = None, db: Sessio
     db.flush()
     roadmap.state = "approved"
     db.add(ApprovalEvent(course_id=roadmap.course_id,entity_id=roadmap.id,item="roadmap",state="approved"))
-    if roadmap.sessions and not any(previous.sessions for previous in approved):
-        first = min(roadmap.sessions, key=lambda s: (s.sort_order, s.sequence_index, s.id))
-        enqueue(db, roadmap.course_id, "first:" + roadmap.course_id, first.title)
     roadmap.approved_at = datetime.now(timezone.utc)
     db.commit()
     return _roadmap_response(_get_roadmap(db, roadmap.id))

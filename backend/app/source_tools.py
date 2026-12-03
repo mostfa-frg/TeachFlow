@@ -39,11 +39,11 @@ async def read_source(client, source, topics):
         key = os.getenv("BRAVE_SEARCH_API_KEY")
         if not key or not topics:
             raise ValueError(
-                "Set a public course focus topic and configure BRAVE_SEARCH_API_KEY."
+                "Save public instructor interests and configure BRAVE_SEARCH_API_KEY."
             )
         if url != "https://api.search.brave.com/res/v1/web/search":
             raise ValueError("Review the configured search endpoint.")
-        params, headers = {"q": " ".join(topics)[:250], "count": 6}, {
+        params, headers = {"q": " OR ".join(topics)[:2000], "count": 6}, {
             "X-Subscription-Token": key
         }
     async with client.stream(

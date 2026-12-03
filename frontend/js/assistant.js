@@ -42,7 +42,6 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
     activeChats.set(context, thread.id);
     root.innerHTML = `<div class="chat-header"><div><h1>${escapeHtml(thread.title || 'Instructor Assistant')}</h1><p>${escapeHtml(thread.scope || (thread.context===context?scope:"Saved conversation"))}</p></div>
     ${course?.apiCourseId ? `<button class="btn" data-scope>${general ? 'Use selected course' : 'Open general chat'}</button>` : ''}</div>
-    ${courseId && thread.context===context ? '<div data-course-updates></div>' : ''}
     <div class="chat-layout"><aside class="chat-history"><button class="btn" data-new>+ New chat</button><h2>Chat history</h2>
     ${chatHistory.map(t=>`<button class="thread-link" data-thread="${escapeHtml(t.id)}" aria-pressed="${t===thread}">${escapeHtml(t.title || t.turns[0]?.question || t.draft || 'New chat')}</button>`).join('') || '<p class="small muted">Your conversations appear here.</p>'}</aside>
     <div class="chat-main"><div id="chat-log" role="log" aria-live="polite">
@@ -62,7 +61,6 @@ function mountAssistant(root, course, group, escapeHtml, reportFailure, previewE
     form.querySelector('[type=submit]').disabled=busy;
     populateModels();
     bindDictation(form,field,status,busy);
-    mountCourseUpdateTools(root.querySelector('[data-course-updates]'), courseId, escapeHtml);
     root.querySelector('[data-prompt]')?.addEventListener('click',()=>{field.value='Suggest a coding exercise';field.oninput();field.focus();});
     root.querySelectorAll('[data-preview]').forEach(b=>b.onclick=async()=>{
       if(thread.context!==context){status.textContent='Select the original course and group before reviewing this revision.';return;}

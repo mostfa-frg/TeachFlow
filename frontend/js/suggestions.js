@@ -35,3 +35,31 @@ function latestSuggestions(course,escapeHtml) {
     .sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,3);
   return `<section class="panel"><h2>Latest approved suggestions</h2>${approved.length?`<ul>${approved.map(r=>`<li>${escapeHtml(r.title)}</li>`).join('')}</ul>`:'<p>No approved suggestions yet.</p>'}<button class="btn" data-action="suggestions">View suggestions</button></section>`;
 }
+
+async function mountInterests(root) {
+  if (!root) return;
+  root.innerHTML = `<h2>Your public interests</h2><form>
+    <label>Technologies, topics and blogs (one per line)<textarea name="interests" disabled></textarea></label>
+    <p>Suggestions uses these interests across your courses. Enabled Brave searches send these terms to Brave.</p>
+    <button type="submit" class="btn" disabled>Save interests</button><p role="status"></p></form>`;
+  const form = root.querySelector('form');
+  const {interests} = form.elements;
+  const button = form.querySelector('button');
+  const status = form.querySelector('[role=status]');
+  const path = '/instructor/interests';
+  try {
+    interests.value = (await apiRequest(path)).interests.join('\n');
+    interests.disabled = button.disabled = false;
+  } catch (error) { status.textContent = error.message; }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    interests.disabled = button.disabled = true;
+    try {
+      const values = interests.value.split('\n').map(s => s.trim()).filter(Boolean);
+      const saved = await jsonRequest(path, 'PUT', {interests:values});
+      interests.value = saved.interests.join('\n');
+      status.textContent = 'Interests saved.';
+    } catch (error) { status.textContent = error.message; }
+    finally { interests.disabled = button.disabled = false; }
+  };
+}

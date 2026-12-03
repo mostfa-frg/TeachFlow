@@ -91,6 +91,8 @@ app.include_router(planning_router)
 
 from app.updates import router as updates_router
 app.include_router(updates_router)
+from app.preferences import router as preferences_router
+app.include_router(preferences_router)
 
 from app.suggestions import router as suggestions_router
 app.include_router(suggestions_router)

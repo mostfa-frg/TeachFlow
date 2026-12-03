@@ -156,3 +156,29 @@ def test_public_sources_are_bounded_and_use_reviewed_config(monkeypatch, tmp_pat
     )
     assert not asyncio.run(source_tools.public_sources("github_trending", []))[0]
     assert requests == ["https://example.org/feed"]
+
+
+def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
+    from app import source_tools
+
+    interests = ["ceramics", "https://studio.example/blog"]
+    path = "/api/v1/instructor/interests"
+    client.put(path, json={"interests": interests}).raise_for_status()
+    assert client.get(path).json()["interests"] == interests
+    calls = []
+
+    async def read(tool, topics):
+        calls.append((tool, topics))
+        return [], []
+
+    class Ideas:
+        async def generate_structured(self, context, schema, instructions):
+            assert context["interests"] == interests
+            return schema(proposals=[])
+
+    monkeypatch.setattr(source_tools, "public_sources", read)
+    monkeypatch.setattr(router, "roadmap_generator", Ideas())
+    for name in ["Studio A", "Studio B"]:
+        course = client.post("/api/v1/courses", json={"name": name}).json()["id"]
+        client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
+    assert calls.count(("web_search", interests)) == 2

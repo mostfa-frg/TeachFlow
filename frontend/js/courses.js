@@ -25,7 +25,7 @@ async function hydrateApiCourse(raw){
       if(row.state==='completed'||(session.objectives.length>0&&indexes.length>=session.objectives.length))progress[groupId].push(session.id);
     }
   }
-  return{history,approvals,suggestions,pendingCount:approvals.length,overview,id:raw.id,apiCourseId:raw.id,name:raw.name,description:raw.description||'',learnerLevel:raw.learner_level||'',focusTopics:(raw.focus_topics||[]).join(', '),learningGoals:(raw.learning_goals||[]).join('\n'),status:roadmap?'active':'setup',groups,materials:materials.map(m=>({apiId:m.id,id:m.id,courseId:raw.id,filename:m.filename,name:m.filename,mimeType:m.media_type,sizeBytes:m.size_bytes,status:m.status,chunks:m.chunks||[],errorMessage:m.error_message})),topics,edges,progress,goalProgress,version:roadmap?.version_number||null,apiRoadmapId:roadmap?.id||null,attention:null,localOnly:false};
+  return{history,approvals,suggestions,pendingCount:approvals.length,overview,id:raw.id,apiCourseId:raw.id,name:raw.name,description:raw.description||'',learnerLevel:raw.learner_level||'',learningGoals:(raw.learning_goals||[]).join('\n'),status:roadmap?'active':'setup',groups,materials:materials.map(m=>({apiId:m.id,id:m.id,courseId:raw.id,filename:m.filename,name:m.filename,mimeType:m.media_type,sizeBytes:m.size_bytes,status:m.status,chunks:m.chunks||[],errorMessage:m.error_message})),topics,edges,progress,goalProgress,version:roadmap?.version_number||null,apiRoadmapId:roadmap?.id||null,attention:null,localOnly:false};
 }
 
 function coursePayload(draft) {
@@ -33,7 +33,6 @@ function coursePayload(draft) {
     name: draft.name,
     description: draft.description || null,
     learner_level: draft.learnerLevel?.toLowerCase().split('/')[0].trim() || null,
-    ...(draft.focusTopics !== undefined && {focus_topics: draft.focusTopics.split(',').map(s => s.trim()).filter(Boolean)}),
     learning_goals: draft.learningGoals.split('\n').map(s => s.trim()).filter(Boolean)
   };
 }

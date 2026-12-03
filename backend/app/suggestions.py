@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.router import get_roadmap_generator
+from app.preferences import instructor_interests
 from app.db import get_db
 from app.models import (
     Course,
@@ -135,16 +136,17 @@ async def generate(
     from app.source_tools import public_sources
     from fastapi.encoders import jsonable_encoder
 
+    interests = instructor_interests(db)
     warnings = []
     for tool in ("github_trending", "tech_blogs", "web_search"):
-        articles, issues = await public_sources(tool, course.focus_topics)
+        articles, issues = await public_sources(tool, interests)
         sources.update({i["url"]: i["title"] for i in articles})
         warnings.extend(issues)
     context = jsonable_encoder(context)
     session_ids = {row["id"] for row in context["sessions"]}
     result = await structured(
         generator,
-        dict(course=context, sources=sources),
+        dict(course=context, interests=interests, sources=sources),
         Proposals,
         "Propose relevant instructor-reviewed improvements. Cite exactly one supplied source URL. "
         "For append_content or insert_session name one supplied session ID. Keep each action small. "
