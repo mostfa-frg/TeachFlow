@@ -20,11 +20,11 @@ function suggestionCard(row, courseId, escapeHtml) {
 }
 
 function suggestionsPage(course,escapeHtml) {
-  if (!course) return '<h1>Suggestions</h1><p>Select a course first.</p>';
+  if (!course) return '<h1>Suggestions</h1><div data-interests></div><p>Select a course first.</p>';
   const rows = course.suggestions || [];
   const later = r => r.proposal?.action==='later' || r.state==='later';
   const cards = items => items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('');
-  return `<section><h1>Suggestions</h1><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button>
+  return `<section><h1>Suggestions</h1><div class="suggestion-toolbar"><div data-interests></div><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button></div>
     <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending' && !later(r)))||'<p>No pending suggestions.</p>'}
     <h2>Later</h2>${cards(rows.filter(later))||'<p>No ideas saved for later.</p>'}
     <h2>Decisions</h2>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</section>`;
@@ -65,59 +65,45 @@ async function generateSuggestions(button, course, {loadBackendCourses, notify, 
 
 async function mountInterests(root) {
   if (!root) return;
-  root.innerHTML = `<h2>Your public interests</h2>
-    <p>Suggestions uses these interests across your courses. Enabled Brave searches send them to Brave.</p>
-    <fieldset class="interest-editor" disabled><ul aria-label="Saved interests"></ul>
-    <form><label for="public-interest">Technology, topic or blog</label>
-    <div class="interest-entry"><input id="public-interest" required maxlength="200" autocomplete="off">
-    <button type="submit" class="btn">Add interest</button><button type="button" class="btn" data-cancel hidden>Cancel</button></div></form></fieldset>
+  root.innerHTML = `<fieldset class="interest-editor" disabled>
+    <form class="interest-entry"><input id="public-interest" aria-label="Technology, topic or blog" placeholder="Enter a public interest" required maxlength="200" autocomplete="off">
+    <button type="submit" class="btn">Add interest</button>
+    <button type="button" class="btn" data-toggle aria-expanded="false" aria-controls="saved-interests">Show all interests</button></form>
+    <div id="saved-interests" hidden><ul aria-label="Saved interests"></ul>
+    <small>Shared across your courses. Enabled Brave searches use these public interests.</small></div></fieldset>
     <p role="status">Loading interests…</p>`;
   const editor = root.querySelector('fieldset'), list = editor.querySelector('ul');
   const form = editor.querySelector('form'), input = form.querySelector('input');
-  const submit = form.querySelector('[type=submit]'), cancel = form.querySelector('[data-cancel]');
+  const toggle = editor.querySelector('[data-toggle]'), panel = editor.querySelector('#saved-interests');
   const status = root.querySelector('[role=status]'), path = '/instructor/interests';
-  let saved = [], editing = -1;
+  let saved = [];
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    toggle.textContent = panel.hidden ? 'Show all interests' : 'Hide interests';
+  };
 
-  function reset() {
-    editing = -1;
-    input.value = '';
-    submit.textContent = 'Add interest';
-    cancel.hidden = true;
-  }
-
-  async function save(values) {
+  async function save(values, removing = false) {
     editor.disabled = true;
-    status.textContent = 'Saving…';
     try {
       saved = (await jsonRequest(path, 'PUT', {interests:values})).interests;
-      reset();
+      if (!removing) input.value = '';
       renderList();
-      status.textContent = 'Interests saved.';
+      status.textContent = removing ? 'Interest removed.' : 'Interest saved.';
     } catch (error) { status.textContent = error.message; }
-    finally { editor.disabled = false; input.focus(); }
+    finally { editor.disabled = false; (removing ? toggle : input).focus(); }
   }
 
   function renderList() {
     list.replaceChildren();
-    for (const [index, interest] of saved.entries()) {
-      const row = document.createElement('li'), name = document.createElement('strong');
-      name.textContent = interest;
-      row.append(name);
-      for (const action of ['Edit', 'Remove']) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = action;
-        button.setAttribute('aria-label', action + ' ' + interest);
-        button.onclick = () => {
-          if (action === 'Remove') return save(saved.filter((_, i) => i !== index));
-          editing = index;
-          input.value = interest;
-          submit.textContent = 'Save change';
-          cancel.hidden = false;
-          input.focus();
-        };
-        row.append(button);
-      }
+    for (const interest of saved) {
+      const row = document.createElement('li'), button = document.createElement('button');
+      row.textContent = interest;
+      button.type = 'button';
+      button.textContent = '×';
+      button.setAttribute('aria-label', 'Remove ' + interest);
+      button.onclick = () => save(saved.filter(value => value !== interest), true);
+      row.append(button);
       list.append(row);
     }
     if (!saved.length) {
@@ -126,15 +112,11 @@ async function mountInterests(root) {
       list.append(empty);
     }
   }
-  cancel.onclick = () => { reset(); input.focus(); };
   form.onsubmit = event => {
     event.preventDefault();
     const term = input.value.trim();
     if (!term) { status.textContent = 'Enter an interest first.'; return; }
-    const values = [...saved];
-    if (editing < 0) values.push(term);
-    else values[editing] = term;
-    save(values);
+    save([...saved, term]);
   };
   try {
     saved = (await apiRequest(path)).interests;

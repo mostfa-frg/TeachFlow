@@ -426,7 +426,6 @@ function paintPage(key,step){
   const entering=detailVisible&&!lastRenderedDetailVisible;lastRenderedDetailVisible=detailVisible;
   const previousGraph=content.querySelector('#roadmap-scroll');
   let page=(state.screen==='suggestions'?suggestionsPage(selectedCourse(),escapeHtml):null)??(state.screen==='assistant'?'<section class="panel" id="assistant-workspace"></section>':null)??(state.screen==='review' ?'<section class="panel" id="review-workspace"></section>':null)??workspaceView(state.screen,selectedCourse(),group(),escapeHtml,state.apiLoadStatus)??(state.screen==='wizard'?wizard():state.screen==='roadmap'?(state.apiLoadStatus==='loading'&&!selectedCourse()?skeletonView('Roadmap'):roadmapPage()):(state.apiLoadStatus==='loading'&&!state.courses.length?skeletonView('Dashboard'):dashboard()));
-  if(state.screen==='suggestions') page += '<section class="panel" data-interests></section>';
   const wasLoading=Boolean(content.querySelector('.skeleton-list'));
   if(!changed && !wasLoading && page.includes('class="skeleton-list"'))rememberPage(content,key);
   if(changed)closeStyledSelect();

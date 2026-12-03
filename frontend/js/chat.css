@@ -66,12 +66,16 @@
 
 .assistant-scope,.interest-entry,.interest-editor li{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
 .assistant-scope .tf-select,.chat-actions .tf-select{width:auto;max-width:min(18rem,100%)}
-.interest-editor{border:0;padding:0;margin:1rem 0;min-width:0}
-.interest-editor ul{display:flex;gap:.5rem;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 1rem}
-.interest-editor li{border-radius:12px;background:var(--sage-soft);padding:.45rem .75rem;overflow-wrap:anywhere}
-.interest-editor li button{background:transparent;border:0;text-decoration:underline;color:var(--text);padding:.25rem}
-.interest-editor label{display:block;font-weight:600;margin-bottom:.4rem}
-.interest-entry input{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:.7rem .85rem;width:min(28rem,100%);min-width:0}
+.suggestion-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.suggestion-toolbar [data-interests]{flex:1 1 30rem;min-width:0}
+.interest-editor{border:0;margin:0;padding:0;min-width:0}
+.interest-entry input{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:.7rem .85rem;width:min(18rem,100%);min-width:0}
+.interest-editor ul{display:flex;gap:.5rem;flex-wrap:wrap;list-style:none;padding:0;margin:.75rem 0 .35rem}
+.interest-editor li{background:var(--sage-soft);border-radius:2rem;padding:.25rem .3rem .25rem .75rem;max-width:100%;overflow-wrap:anywhere}
+.interest-editor li button{border:0;border-radius:50%;width:1.65rem;height:1.65rem;padding:0;background:#ab3135;color:white;font-size:1.1rem;line-height:1}
+@media(hover:hover) and (pointer:fine){.interest-editor li button{opacity:0;pointer-events:none}.interest-editor li:hover button,.interest-editor li:focus-within button{opacity:1;pointer-events:auto}}
+[data-interests] [role=status]{font-size:.85rem;margin:.3rem 0 0}
+[data-interests] [role=status]:empty{display:none}
 
 .transcript-heading h1,.transcript-card h2,.transcript-reviews h2{margin:0}
 .transcript-heading p,.transcript-card p,.transcript-reviews p{color:var(--sub);line-height:1.55}
