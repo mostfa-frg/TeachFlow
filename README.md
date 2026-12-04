@@ -47,7 +47,7 @@ This entry point stores local data under `backend/data`. Without provider creden
 - [API outline, file formats and configuration](docs/development.md)
 - [Engineering decisions](docs/DECISIONS.md) and [future plan](docs/FUTURE_PLAN.md)
 
-On 3 December 2026, 90 backend tests and 22 frontend tests passed. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
+On 4 December 2026, 90 backend tests and 22 frontend tests passed. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
 
 From the repository root, run the backend and frontend suites with these commands. Chromium setup and commands are in the walkthrough.
 
@@ -77,4 +77,4 @@ Material uploads are indexed in SQLite FTS5. For semantic retrieval, install sen
 
 Open **Suggestions** to add a technology, topic or blog. Choose **Show all interests** to see saved entries. Hover over an entry or focus its × button to remove it. TeachFlow saves them for the local instructor across courses and restarts.
 
-Review the proposed sources in `config/suggestion_sources.json`. Each source is disabled until you enable it. Brave Search also requires `BRAVE_SEARCH_API_KEY` and sends only the instructor-entered public focus topics. You can also enable GitHub Trending or configure a reviewed RSS/Atom feed with the tech_blogs tool. Generating suggestions sends the course context, including group progress and approved coverage evidence, to your configured model. Approving an insertion or content addition edits the shared active plan for all groups. Later items are retained for planning.
+Use the GitHub Trending and Brave Search switches at the top of Suggestions. Your choices are saved across courses and sessions. Both start off in the default installation. Brave Search also requires `BRAVE_SEARCH_API_KEY` and sends only the instructor-entered public focus topics. Configure reviewed RSS/Atom feeds in `config/suggestion_sources.json`. Generating suggestions sends the course context, including group progress and approved coverage evidence, to your configured model. Approving an insertion or content addition edits the shared active plan for all groups. Later items are retained for planning.

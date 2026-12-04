@@ -1,6 +1,6 @@
 # Instructor workflow verification
 
-3 December 2026 · Branch `instructor-workflow-updates`, second pass from `0567288`.
+4 December 2026 · Branch `instructor-workflow-updates`, second pass from `0567288`.
 
 | Check | Result |
 | --- | --- |

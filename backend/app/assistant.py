@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.router import get_roadmap_generator
 from app.providers import configured_profiles
 from app.core.config import settings
-from app.preferences import instructor_interests
+from app.preferences import instructor_interests, tool_override
 from app.db import get_db
 from app.search_index import ranked_chunks
 from app.models import Course, InstructorGroup, Material, MaterialChunk, RoadmapVersion
@@ -319,7 +319,7 @@ def converse(db, course_id, group, request, sources, generator):
         elif not request.allow_public_tools:
             context["tool_result"] = {"warning":"Public sources were not enabled for this question."}
         else:
-            records,warnings = anyio.run(public_sources, reply.tool,instructor_interests(db))
+            records,warnings = anyio.run(public_sources, reply.tool,instructor_interests(db),tool_override(db, reply.tool))
             for i,item in enumerate(records):
                 sources.append(dict(ref=f"public:{i}",kind="public",label=item["title"],text=item["title"],url=item["url"]))
             context["tool_result"] = dict(sources=sources,warnings=warnings)

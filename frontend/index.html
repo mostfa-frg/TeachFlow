@@ -436,7 +436,7 @@ function paintPage(key,step){
   const bookmark=!changed && rememberFocus(content,key);
   const updated=patchRegion(content,page,changed);
   if(updated)restoreFields(content,key);
-  if(updated){bindInputs();mountInterests(content.querySelector('[data-interests]'))}
+  if(updated){bindInputs();mountInterests(content.querySelector('[data-interests]'));mountSourceTools(content.querySelector('[data-source-tools]'))}
   if(bookmark)restoreFocus(content,key,bookmark);
   enhanceSelects(app);
   if(changed){

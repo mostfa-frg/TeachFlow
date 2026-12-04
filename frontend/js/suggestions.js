@@ -28,11 +28,11 @@ function suggestionCard(row, courseId, escapeHtml) {
 }
 
 function suggestionsPage(course,escapeHtml) {
-  if (!course) return '<h1>Suggestions</h1><div data-interests></div><p>Select a course first.</p>';
+  if (!course) return '<section><h1>Suggestions</h1><div data-source-tools></div><div data-interests></div><p>Select a course to generate suggestions.</p></section>';
   const rows = course.suggestions || [];
   const later = r => r.proposal?.action==='later' || r.state==='later';
   const cards = items => items.length ? `<div class="suggestion-grid">${items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('')}</div>` : '';
-  return `<section><h1>Suggestions</h1><div class="suggestion-toolbar"><div data-interests></div><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button></div>
+  return `<section><h1>Suggestions</h1><div data-source-tools></div><div class="suggestion-toolbar"><div data-interests></div><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button></div>
     <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending' && !later(r)))||'<p>No pending suggestions.</p>'}
     <h2>Later</h2>${cards(rows.filter(later))||'<p>No ideas saved for later.</p>'}
     <details class="decision-history"><summary>Decision history</summary>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</details></section>`;
@@ -132,4 +132,41 @@ async function mountInterests(root) {
     editor.disabled = false;
     status.textContent = '';
   } catch (error) { status.textContent = error.message; }
+}
+
+async function mountSourceTools(root) {
+  if (!root) return;
+  root.innerHTML = `<fieldset class="source-tools" disabled>
+    <legend>Search sources</legend>
+    <label><input type="checkbox" role="switch" name="github_trending"> GitHub Trending</label>
+    <label><input type="checkbox" role="switch" name="web_search"> Brave Search</label>
+    </fieldset><p class="source-status" role="status"></p>`;
+  const field = root.querySelector('fieldset');
+  const status = root.querySelector('[role=status]');
+  const generate = root.parentElement.querySelector('[data-action="generate-suggestions"]');
+  const path = '/instructor/suggestion-tools';
+  function display(settings) {
+    for (const input of field.querySelectorAll('input')) input.checked = settings[input.name];
+    status.textContent = settings.web_search && !settings.brave_configured
+      ? 'Set BRAVE_SEARCH_API_KEY on the server to use Brave Search.' : '';
+  }
+  try {
+    display(await apiRequest(path));
+    field.disabled = false;
+  } catch (error) { status.textContent = error.message; }
+  field.onchange = async event => {
+    const input = event.target;
+    field.disabled = true;
+    if (generate) generate.disabled = true;
+    try {
+      display(await jsonRequest(path + '/' + input.name, 'PUT', {enabled:input.checked}));
+    } catch (error) {
+      input.checked = !input.checked;
+      status.textContent = error.message;
+    } finally {
+      field.disabled = false;
+      if (generate) generate.disabled = generate.getAttribute('aria-busy') === 'true';
+      input.focus();
+    }
+  };
 }
