@@ -55,7 +55,9 @@ async function generateSuggestions(button, course, {loadBackendCourses, notify, 
   try {
     const result = await apiRequest('/courses/'+course.id+'/suggestions/generate', {method:'POST'});
     await loadBackendCourses(true);
-    notify(result.created ? `${result.created} new suggestion${result.created===1?'':'s'} saved.` : 'No new suggestions this time.');
+    const summary = result.created ? `${result.created} new suggestion${result.created===1?'':'s'} saved.` : 'No new suggestions this time.';
+    const issues = (result.warnings || []).filter(message => message.startsWith('Could not read '));
+    notify([summary, ...issues].join(' '));
   } catch (error) {
     reportFailure('Could not generate suggestions', error);
   } finally {
@@ -78,7 +80,7 @@ async function mountInterests(root) {
     <button type="submit" class="btn">Add interest</button>
     <button type="button" class="btn" data-toggle aria-expanded="false" aria-controls="saved-interests">Show all interests</button></form>
     <div id="saved-interests" hidden><ul aria-label="Saved interests"></ul>
-    <small>Shared across your courses. Enabled Brave searches use these public interests.</small></div></fieldset>
+    <small>Shared across your courses. Enabled Brave and Keenable searches use these public interests.</small></div></fieldset>
     <p role="status">Loading interests…</p>`;
   const editor = root.querySelector('fieldset'), list = editor.querySelector('ul');
   const form = editor.querySelector('form'), input = form.querySelector('input');
@@ -140,6 +142,7 @@ async function mountSourceTools(root) {
     <legend>Search sources</legend>
     <label><input type="checkbox" role="switch" name="github_trending"> GitHub Trending</label>
     <label><input type="checkbox" role="switch" name="web_search"> Brave Search</label>
+    <label><input type="checkbox" role="switch" name="keenable_search"> Keenable Search</label>
     </fieldset><p class="source-status" role="status"></p>`;
   const field = root.querySelector('fieldset');
   const status = root.querySelector('[role=status]');
@@ -147,8 +150,10 @@ async function mountSourceTools(root) {
   const path = '/instructor/suggestion-tools';
   function display(settings) {
     for (const input of field.querySelectorAll('input')) input.checked = settings[input.name];
-    status.textContent = settings.web_search && !settings.brave_configured
-      ? 'Set BRAVE_SEARCH_API_KEY on the server to use Brave Search.' : '';
+    const messages = [];
+    if (settings.web_search && !settings.brave_configured) messages.push('Set BRAVE_SEARCH_API_KEY on the server to use Brave Search.');
+    if (settings.keenable_search && !settings.keenable_configured) messages.push('Set KEENABLE_API_KEY on the server to use Keenable Search.');
+    status.textContent = messages.join(' ');
   }
   try {
     display(await apiRequest(path));

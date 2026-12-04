@@ -275,7 +275,7 @@ class SessionRevision(Strict):
 class ConversationReply(TeachingReply):
     citations: list[Citation] = Field(default_factory=list, max_length=5)
     edit: SessionRevision | None = None
-    tool: Literal["course_context","web_search","github_trending","tech_blogs"] | None = None
+    tool: Literal["course_context","web_search","github_trending","tech_blogs","keenable_search"] | None = None
 
 
 def converse(db, course_id, group, request, sources, generator):

@@ -159,6 +159,18 @@ def test_public_sources_are_bounded_and_use_reviewed_config(monkeypatch, tmp_pat
     assert not asyncio.run(source_tools.public_sources("github_trending", []))[0]
     asyncio.run(source_tools.public_sources("github_trending", [], True))
     assert requests == ["https://example.org/feed", "https://github.com/trending"]
+    monkeypatch.setenv("KEENABLE_API_KEY", "fixture-key")
+    url = "https://api.keenable.ai/v1/search"
+    config.write_text(json.dumps([dict(tool="keenable_search", name="Keenable", url=url, enabled=False)]))
+    def search(request):
+        assert request.method == "POST" and str(request.url) == url
+        assert request.headers["X-API-Key"] == "fixture-key"
+        assert json.loads(request.content)["query"] == "ceramics OR glazing"
+        return httpx.Response(200, json={"results": [dict(title="Kilns", url="https://studio.example/kilns", snippet="A firing guide")]})
+    monkeypatch.setattr(source_tools, "public_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(search)))
+    assert asyncio.run(source_tools.public_sources("keenable_search", ["ceramics", "glazing"], True)) == (
+        [dict(title="Kilns", url="https://studio.example/kilns", snippet="A firing guide")], [])
+    assert not asyncio.run(source_tools.public_sources("keenable_search", ["ceramics"], False))[0]
 
 
 def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
@@ -186,7 +198,7 @@ def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
         client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
     assert calls.count(("web_search", interests)) == 2
     settings = "/api/v1/instructor/suggestion-tools"
-    for tool in ("web_search", "github_trending"):
+    for tool in ("web_search", "github_trending", "keenable_search"):
         client.put(f"{settings}/{tool}", json={"enabled": False}).raise_for_status()
     client.put(path, json={"interests": interests}).raise_for_status()
     assert client.get(settings).json()["web_search"] is False

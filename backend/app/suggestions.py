@@ -139,12 +139,13 @@ def generate(
 
     interests = instructor_interests(db)
     warnings = []
-    for tool in ("github_trending", "tech_blogs", "web_search"):
+    for tool in ("github_trending", "tech_blogs", "web_search", "keenable_search"):
         enabled = tool_override(db, tool)
         if enabled is False:
             continue
         articles, issues = anyio.run(public_sources, tool, interests, enabled)
-        sources.update({i["url"]: i["title"] for i in articles})
+        for article in articles:
+            sources[article["url"]] = " — ".join(filter(None, (article["title"], article.get("snippet"))))
         warnings.extend(issues)
     context = jsonable_encoder(context)
     targets = {}

@@ -10,5 +10,11 @@
     "name": "Brave Search",
     "url": "https://api.search.brave.com/res/v1/web/search",
     "enabled": false
+  },
+  {
+    "tool": "keenable_search",
+    "name": "Keenable Search",
+    "url": "https://api.keenable.ai/v1/search",
+    "enabled": false
   }
 ]

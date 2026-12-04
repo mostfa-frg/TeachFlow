@@ -39,10 +39,17 @@ class ToolSetting(BaseModel):
     enabled: bool
 
 
+TOOL_COLUMNS = {
+    "github_trending": "github_enabled",
+    "web_search": "brave_enabled",
+    "keenable_search": "keenable_enabled",
+}
+
+
 def tool_override(db, tool):
     row = db.get(InstructorPreferences, LOCAL_INSTRUCTOR)
-    if row and tool in ("github_trending", "web_search"):
-        return row.github_enabled if tool == "github_trending" else row.brave_enabled
+    if row and tool in TOOL_COLUMNS:
+        return getattr(row, TOOL_COLUMNS[tool])
     return None
 
 
@@ -53,18 +60,16 @@ def get_tools(db: Session = Depends(get_db)):
     for tool, default in defaults.items():
         override = tool_override(db, tool)
         settings[tool] = default if override is None else override
-    return {**settings, "brave_configured": bool(os.getenv("BRAVE_SEARCH_API_KEY"))}
+    return {**settings, "brave_configured": bool(os.getenv("BRAVE_SEARCH_API_KEY")),
+            "keenable_configured": bool(os.getenv("KEENABLE_API_KEY"))}
 
 
 @router.put("/suggestion-tools/{tool}")
-def set_tool(tool: Literal["github_trending", "web_search"], payload: ToolSetting, db: Session = Depends(get_db)):
+def set_tool(tool: Literal["github_trending", "web_search", "keenable_search"], payload: ToolSetting, db: Session = Depends(get_db)):
     row = db.get(InstructorPreferences, LOCAL_INSTRUCTOR)
     if row is None:
         row = InstructorPreferences(instructor_id=LOCAL_INSTRUCTOR, interests=[])
         db.add(row)
-    if tool == "github_trending":
-        row.github_enabled = payload.enabled
-    else:
-        row.brave_enabled = payload.enabled
+    setattr(row, TOOL_COLUMNS[tool], payload.enabled)
     db.commit()
     return get_tools(db)
