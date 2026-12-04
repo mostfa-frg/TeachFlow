@@ -6,16 +6,18 @@ function suggestionSource(url, escapeHtml) {
   } catch { return ''; }
 }
 
-function compactFinding(row, courseId, escapeHtml, details) {
+function compactFinding(row, courseId, escapeHtml, details, overview = false) {
   const evidence = (row.evidence || '').trim();
-  const sentence = evidence.split(/(?<=[.!?])\s+/)[0];
-  const preview = sentence.length > 135 ? sentence.slice(0, 132).replace(/\s+\S*$/, '') + '…' : sentence;
+  const sentences = evidence.split(/(?<=[.!?])\s+/);
+  const sentence = sentences.slice(0, overview ? 2 : 1).join(' ');
+  const limit = overview ? 220 : 95;
+  const preview = sentence.length > limit ? sentence.slice(0, limit - 1).replace(/\s+\S*$/, '') + '…' : sentence;
   return `<article class="group suggestion-card" data-update-course="${escapeHtml(courseId)}" data-finding="${escapeHtml(row.id)}">
     <h3>${escapeHtml(row.title)}</h3>${preview ? `<p>${escapeHtml(preview)}</p>` : ''}
     <details><summary>More details</summary>${evidence !== preview ? `<p>${escapeHtml(evidence)}</p>` : ''}${details}<p role="status"></p></details></article>`;
 }
 
-function suggestionCard(row, courseId, escapeHtml) {
+function suggestionCard(row, courseId, escapeHtml, overview = false) {
   const p = row.proposal;
   const kind = row.tool || row.kind;
   const status = row.state === 'accepted' ? 'approved' : row.state;
@@ -24,18 +26,31 @@ function suggestionCard(row, courseId, escapeHtml) {
   const decision = row.state === 'pending' ? '<button class="btn" data-decision="accepted">Approve</button> <button class="btn" data-decision="dismissed">Dismiss</button>' : '';
   return compactFinding(row, courseId, escapeHtml, `<p>${kind==='plan'?'Plan improvement':'New technology'} · ${escapeHtml(status)}</p>
     ${p?.target_note?`<p>${escapeHtml(p.target_note)}</p>`: ''}${edit?`<p>${action} ${escapeHtml(p.target_title || p.session_id)}</p>`:''}
-    ${p?`<p class="proposal-content">${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url,escapeHtml)}</p>${decision}`);
+    ${p?`<p class="proposal-content">${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url,escapeHtml)}</p>${decision}`, overview);
 }
 
 function suggestionsPage(course,escapeHtml) {
   if (!course) return '<section><h1>Suggestions</h1><div data-source-tools></div><div data-interests></div><p>Select a course to generate suggestions.</p></section>';
   const rows = course.suggestions || [];
   const later = r => r.proposal?.action==='later' || r.state==='later';
-  const cards = items => items.length ? `<div class="suggestion-grid">${items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('')}</div>` : '';
+  const groups = new Map();
+  for (const row of rows) {
+    const interest = row.interest || null;
+    if (!groups.has(interest)) groups.set(interest, []);
+    groups.get(interest).push(row);
+  }
+  const cards = items => `<div class="suggestion-grid">${items.map(row=>suggestionCard(row,course.id,escapeHtml,true)).join('')}</div>`;
+  const sections = [...groups].sort(([a],[b]) => a === null ? 1 : b === null ? -1 : a.localeCompare(b)).map(([interest, items]) => {
+    const pending = items.filter(r=>r.state==='pending' && !later(r));
+    const saved = items.filter(later);
+    const history = items.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state));
+    return `<section class="suggestion-interest"><h2>${escapeHtml(interest || 'General course suggestions')}</h2>
+      ${pending.length ? cards(pending) : ''}
+      ${saved.length ? '<h3>Later</h3>'+cards(saved) : ''}
+      ${history.length ? '<details class="decision-history"><summary>Decision history</summary>'+cards(history)+'</details>' : ''}</section>`;
+  });
   return `<section><h1>Suggestions</h1><div data-source-tools></div><div class="suggestion-toolbar"><div data-interests></div><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button></div>
-    <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending' && !later(r)))||'<p>No pending suggestions.</p>'}
-    <h2>Later</h2>${cards(rows.filter(later))||'<p>No ideas saved for later.</p>'}
-    <details class="decision-history"><summary>Decision history</summary>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</details></section>`;
+    ${sections.join('') || '<p>No suggestions yet.</p>'}</section>`;
 }
 
 function latestSuggestions(course,escapeHtml) {

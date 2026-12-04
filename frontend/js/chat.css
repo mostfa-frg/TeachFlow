@@ -119,3 +119,7 @@
 .source-tools input:focus-visible {outline:2px solid #38614e;outline-offset:3px}
 .source-tools:disabled {opacity:.65}
 .source-status:empty {display:none}
+.suggestion-interest {margin-block:1.25rem}
+.suggestion-interest .suggestion-card {padding:.75rem}
+.suggestion-interest .suggestion-card p {margin:.35rem 0}
+.suggestion-interest .suggestion-card details {margin-top:.35rem}

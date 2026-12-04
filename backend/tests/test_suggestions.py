@@ -9,6 +9,8 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
     before = client.get(root + "/roadmaps/approved").json()
     target = before["sessions"][0]
 
+    client.put("/api/v1/instructor/interests", json={"interests": ["Python"]}).raise_for_status()
+
     class Ideas:
         async def generate_structured(self, context, schema, instructions):
             return {
@@ -18,6 +20,7 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
                         session_id=context["course"]["sessions"][0]["target_ref"] if a in ("insert_session", "append_content") else "unknown",
                         source=next(iter(context["sources"])),
                         title=a,
+                        interest="python" if a == "append_content" else "Invented",
                         reason="More practice",
                         content="Trace a small example.",
                     )
@@ -30,6 +33,9 @@ def test_bounded_approvals_later_and_retry(client, monkeypatch):
     assert client.get(root + "/roadmaps/approved").json() == before
     rows = client.get(root + "/updates").json()
     assert len(rows) == 4
+    assert {r["title"]: r["interest"] for r in rows} == {
+        "insert_session": None, "append_content": "Python", "later": None, "unmatched": None
+    }
     unmatched = next(r["proposal"] for r in rows if r["title"] == "unmatched")
     assert unmatched["action"] == "later" and unmatched["session_id"] is None and unmatched["target_note"]
     for row in rows:

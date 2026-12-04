@@ -1,5 +1,6 @@
 """Course-scoped orchestration. The only proposal destination is update_findings."""
 import hashlib
+import re
 from typing import Literal
 
 import httpx
@@ -50,8 +51,23 @@ def save_findings(db, course_id, mode, rows, warnings):
 def list_findings(course_id: str, db: Session = Depends(get_db)):
     if not db.get(Course, course_id):
         raise HTTPException(404, "Course not found.")
-    return [view(row) for row in db.scalars(select(UpdateFinding).filter_by(course_id=course_id)
-                                           .order_by(UpdateFinding.fetched_at.desc()))]
+    from app.preferences import instructor_interests
+
+    # Older findings predate interest labels. Prefer the most specific literal match.
+    interests = sorted(instructor_interests(db), key=len, reverse=True)
+    patterns = [(name, re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)", re.I)) for name in interests]
+    findings = []
+    for row in db.scalars(select(UpdateFinding).filter_by(course_id=course_id)
+                          .order_by(UpdateFinding.fetched_at.desc())):
+        finding = view(row)
+        proposal = row.proposal or {}
+        if "interest" in proposal and proposal["interest"]:
+            finding["interest"] = proposal["interest"]
+        else:
+            description = " ".join((row.title, row.evidence or "", proposal.get("content") or ""))
+            finding["interest"] = next((name for name, pattern in patterns if pattern.search(description)), None)
+        findings.append(finding)
+    return findings
 
 
 @router.put("/updates/{finding_id}")
