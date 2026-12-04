@@ -96,7 +96,7 @@ server log for export errors or invalid session folders.
 
 ## Suggestions and instructor interests
 
-`GET` and `PUT /api/v1/instructor/interests` read and replace the public interests of the local instructor. Migration 0016 imports the union of the previous course preferences. Enable individual reviewed sources in `config/suggestion_sources.json`. Brave requires `BRAVE_SEARCH_API_KEY` and receives only saved public interests.
+`GET` and `PUT /api/v1/instructor/interests` read and replace the public interests of the local instructor. Migration 0016 imports the union of the previous course preferences. Migration 0017 adds per-instructor GitHub Trending and Brave Search switches. Suggestions reads them at `GET /api/v1/instructor/suggestion-tools` and saves each change with `PUT /api/v1/instructor/suggestion-tools/{tool}`. Existing installations inherit source configuration until the instructor changes a switch. Brave requires `BRAVE_SEARCH_API_KEY` and receives only saved public interests.
 
 `POST /api/v1/courses/{course_id}/suggestions/generate` creates proposals for review. The course's `GET /updates` and `PUT /updates/{finding_id}` routes list and decide proposals. Existing decisions remain accessible.
 

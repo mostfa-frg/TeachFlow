@@ -11,13 +11,11 @@ function sourceLink(url, escapeHtml) {
 
 function updateCard(item, course, escapeHtml) {
   if (item.proposal) return suggestionCard(item,course,escapeHtml);
-  return `<article class="group update-finding" data-update-course="${escapeHtml(course)}" data-finding="${escapeHtml(item.id)}">
-    <h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.evidence)}</p>
-    <p>${sourceLink(item.source_url,escapeHtml)} · Fetched <time>${escapeHtml(item.fetched_at)}</time></p>
+  return compactFinding(item, course, escapeHtml, `    <p>${sourceLink(item.source_url,escapeHtml)} · Fetched <time>${escapeHtml(item.fetched_at)}</time></p>
     <p>Accepting saves this finding for reference. Roadmap edits require a separate approval.</p>
     <button type="button" class="btn" data-decision="accepted">Accept finding</button>
     <button type="button" class="btn" data-decision="dismissed">Dismiss</button>
-    <p role="status"></p></article>`;
+    `);
 }
 
 let refreshUpdateQueue;

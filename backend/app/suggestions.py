@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.router import get_roadmap_generator
-from app.preferences import instructor_interests
+from app.preferences import instructor_interests, tool_override
 from app.db import get_db
 from app.models import (
     Course,
@@ -140,7 +140,10 @@ def generate(
     interests = instructor_interests(db)
     warnings = []
     for tool in ("github_trending", "tech_blogs", "web_search"):
-        articles, issues = anyio.run(public_sources, tool, interests)
+        enabled = tool_override(db, tool)
+        if enabled is False:
+            continue
+        articles, issues = anyio.run(public_sources, tool, interests, enabled)
         sources.update({i["url"]: i["title"] for i in articles})
         warnings.extend(issues)
     context = jsonable_encoder(context)

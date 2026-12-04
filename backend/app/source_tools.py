@@ -100,9 +100,22 @@ def search_batches(interests):
     yield batch
 
 
-async def public_sources(tool, topics):
+SWITCHABLE = {
+    "github_trending": "https://github.com/trending",
+    "web_search": "https://api.search.brave.com/res/v1/web/search",
+}
+
+
+def source_defaults():
+    configured = json.loads(CONFIG.read_text())
+    return {tool: any(s["enabled"] and s["tool"] == tool for s in configured)
+            for tool in SWITCHABLE}
+
+
+async def public_sources(tool, topics, enabled=None):
     sources = [
-        s for s in json.loads(CONFIG.read_text()) if s["enabled"] and s["tool"] == tool
+        s for s in json.loads(CONFIG.read_text()) if s["tool"] == tool
+        and (s["enabled"] if enabled is None else enabled and (s["enabled"] or s["url"] == SWITCHABLE.get(tool)))
     ]
     items, warnings = [], []
     if not sources:

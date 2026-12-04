@@ -157,7 +157,8 @@ def test_public_sources_are_bounded_and_use_reviewed_config(monkeypatch, tmp_pat
         and not warnings
     )
     assert not asyncio.run(source_tools.public_sources("github_trending", []))[0]
-    assert requests == ["https://example.org/feed"]
+    asyncio.run(source_tools.public_sources("github_trending", [], True))
+    assert requests == ["https://example.org/feed", "https://github.com/trending"]
 
 
 def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
@@ -169,7 +170,7 @@ def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
     assert client.get(path).json()["interests"] == interests
     calls = []
 
-    async def read(tool, topics):
+    async def read(tool, topics, enabled):
         calls.append((tool, topics))
         return [], []
 
@@ -184,6 +185,18 @@ def test_instructor_interests_are_shared_across_courses(client, monkeypatch):
         course = client.post("/api/v1/courses", json={"name": name}).json()["id"]
         client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
     assert calls.count(("web_search", interests)) == 2
+    settings = "/api/v1/instructor/suggestion-tools"
+    for tool in ("web_search", "github_trending"):
+        client.put(f"{settings}/{tool}", json={"enabled": False}).raise_for_status()
+    client.put(path, json={"interests": interests}).raise_for_status()
+    assert client.get(settings).json()["web_search"] is False
+    calls.clear()
+    client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
+    assert calls == [("tech_blogs", interests)]
+    client.put(settings + "/github_trending", json={"enabled": True}).raise_for_status()
+    calls.clear()
+    client.post(f"/api/v1/courses/{course}/suggestions/generate").raise_for_status()
+    assert calls == [("github_trending", interests), ("tech_blogs", interests)]
 
 
 def test_brave_receives_all_saved_interests(monkeypatch):

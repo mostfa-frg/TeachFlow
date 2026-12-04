@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -41,6 +42,8 @@ class TimestampMixin:
 class InstructorPreferences(Base):
     __tablename__ = "instructor_preferences"
     instructor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    github_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    brave_enabled: Mapped[bool | None] = mapped_column(Boolean)
     interests: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
