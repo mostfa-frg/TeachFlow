@@ -43,6 +43,7 @@ class InstructorPreferences(Base):
     __tablename__ = "instructor_preferences"
     instructor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     github_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    keenable_enabled: Mapped[bool | None] = mapped_column(Boolean)
     brave_enabled: Mapped[bool | None] = mapped_column(Boolean)
     interests: Mapped[list[str]] = mapped_column(JSON, default=list)
 
