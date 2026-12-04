@@ -6,6 +6,15 @@ function suggestionSource(url, escapeHtml) {
   } catch { return ''; }
 }
 
+function compactFinding(row, courseId, escapeHtml, details) {
+  const evidence = (row.evidence || '').trim();
+  const sentence = evidence.split(/(?<=[.!?])\s+/)[0];
+  const preview = sentence.length > 135 ? sentence.slice(0, 132).replace(/\s+\S*$/, '') + '…' : sentence;
+  return `<article class="group suggestion-card" data-update-course="${escapeHtml(courseId)}" data-finding="${escapeHtml(row.id)}">
+    <h3>${escapeHtml(row.title)}</h3>${preview ? `<p>${escapeHtml(preview)}</p>` : ''}
+    <details><summary>More details</summary>${evidence !== preview ? `<p>${escapeHtml(evidence)}</p>` : ''}${details}<p role="status"></p></details></article>`;
+}
+
 function suggestionCard(row, courseId, escapeHtml) {
   const p = row.proposal;
   const kind = row.tool || row.kind;
@@ -13,21 +22,20 @@ function suggestionCard(row, courseId, escapeHtml) {
   const action = p?.action === 'insert_session' ? 'Insert session after' : 'Add content to';
   const edit = ['insert_session','append_content'].includes(p?.action);
   const decision = row.state === 'pending' ? '<button class="btn" data-decision="accepted">Approve</button> <button class="btn" data-decision="dismissed">Dismiss</button>' : '';
-  return `<article class="group" data-update-course="${escapeHtml(courseId)}" data-finding="${escapeHtml(row.id)}">
-    <h3>${escapeHtml(row.title)}</h3><p>${kind==='plan'?'Plan improvement':'New technology'} · ${escapeHtml(status)}</p>
-    <p>${escapeHtml(row.evidence)}</p>${p?.target_note?`<p>${escapeHtml(p.target_note)}</p>`: ''}${edit?`<p>${action} ${escapeHtml(p.target_title || p.session_id)}</p>`:''}
-    ${p?`<p>${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url,escapeHtml)}</p>${decision}<p role="status"></p></article>`;
+  return compactFinding(row, courseId, escapeHtml, `<p>${kind==='plan'?'Plan improvement':'New technology'} · ${escapeHtml(status)}</p>
+    ${p?.target_note?`<p>${escapeHtml(p.target_note)}</p>`: ''}${edit?`<p>${action} ${escapeHtml(p.target_title || p.session_id)}</p>`:''}
+    ${p?`<p class="proposal-content">${escapeHtml(p.content)}</p>`:''}<p>${suggestionSource(row.source_url,escapeHtml)}</p>${decision}`);
 }
 
 function suggestionsPage(course,escapeHtml) {
   if (!course) return '<h1>Suggestions</h1><div data-interests></div><p>Select a course first.</p>';
   const rows = course.suggestions || [];
   const later = r => r.proposal?.action==='later' || r.state==='later';
-  const cards = items => items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('');
+  const cards = items => items.length ? `<div class="suggestion-grid">${items.map(r=>suggestionCard(r,course.id,escapeHtml)).join('')}</div>` : '';
   return `<section><h1>Suggestions</h1><div class="suggestion-toolbar"><div data-interests></div><button class="btn primary" data-action="generate-suggestions" ${pendingSuggestions.has(course.id)?'disabled aria-busy="true"':''}>${pendingSuggestions.has(course.id)?bookLoaderIcon+'Generating suggestions…':'Generate suggestions'}</button></div>
     <h2>For review</h2>${cards(rows.filter(r=>r.state==='pending' && !later(r)))||'<p>No pending suggestions.</p>'}
     <h2>Later</h2>${cards(rows.filter(later))||'<p>No ideas saved for later.</p>'}
-    <h2>Decisions</h2>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</section>`;
+    <details class="decision-history"><summary>Decision history</summary>${cards(rows.filter(r=>!later(r) && ['accepted','dismissed'].includes(r.state)))||'<p>No decisions yet.</p>'}</details></section>`;
 }
 
 function latestSuggestions(course,escapeHtml) {

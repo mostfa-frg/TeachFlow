@@ -98,3 +98,13 @@
 .transcript-record{width:100%;margin-top:.6rem;text-align:left}
 .transcript-record span{color:var(--sub)}
 .folder-feedback:empty,#review-workspace>p:empty{display:none}
+
+.suggestion-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr));gap:1rem;align-items:start}
+.suggestion-card {min-width:0;padding:1rem;overflow-wrap:anywhere}
+.suggestion-card h3 {margin:0;font-size:1rem;line-height:1.35}
+.suggestion-card p {margin:.6rem 0;line-height:1.45}
+.suggestion-card details {margin-top:.75rem}
+.suggestion-card summary,.decision-history>summary {width:fit-content;cursor:pointer;color:#355546;font-weight:600;padding:.35rem 0}
+.suggestion-card .proposal-content {white-space:pre-wrap}
+.decision-history {margin:1.25rem 0}
+.decision-history>summary {border:1px solid #cccfc5;border-radius:.6rem;padding:.55rem .85rem;margin-bottom:.75rem}
