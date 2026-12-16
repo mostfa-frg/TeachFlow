@@ -1,10 +1,11 @@
-from uuid import uuid4
 import os
-from fastapi.testclient import TestClient
+from uuid import uuid4
+
 import pytest
-from app.main import app
 from app import search_index
 from app.db import hosted
+from app.main import app
+from fastapi.testclient import TestClient
 from test_graph import setup_graph
 
 
@@ -13,8 +14,9 @@ from test_graph import setup_graph
     reason="Use a disposable PostgreSQL database",
 )
 def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
-    from app.api.v1 import router
     from dataclasses import replace
+
+    from app.api.v1 import router
 
     monkeypatch.setattr(router, "settings", replace(router.settings, data_dir=tmp_path))
     monkeypatch.setenv("TEACHFLOW_INVITE", "registration-test")
@@ -39,23 +41,23 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
 
         def register(c):
             c.headers["X-TeachFlow"] = "account"
-            auth = dict(
-                email=uuid4().hex + "@example.org",
-                password="test passphrase 314159",
-                invite="registration-test",
-            )
+            auth = {
+                "email": uuid4().hex + "@example.org",
+                "password": "test passphrase 314159",
+                "invite": "registration-test",
+            }
             assert c.get("/api/v1/courses").status_code == 401
             uid = c.post("/auth/register", json=auth).raise_for_status().json()["id"]
             c.headers["X-TeachFlow"] = uid
             c.post(
                 "/auth/profile",
-                json=dict(
-                    name="Tutor",
-                    subject="ML",
-                    language="Arabic",
-                    level="mixed",
-                    style="Examples",
-                ),
+                json={
+                    "name": "Tutor",
+                    "subject": "ML",
+                    "language": "Arabic",
+                    "level": "mixed",
+                    "style": "Examples",
+                },
             ).raise_for_status()
             return uid, auth
 
@@ -98,7 +100,7 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
                 return schema(
                     answer="ok",
                     citations=[
-                        dict(ref=s["ref"], quote=s["text"])
+                        {"ref": s["ref"], "quote": s["text"]}
                         for s in context["sources"]
                         if s["kind"] == "material"
                     ],
@@ -107,12 +109,12 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
         monkeypatch.setattr(router, "roadmap_generator", Answer())
         for q in ["vehicle", "Automobile"]:
             assert (
-                a.post("/api/v1/assistant", json=dict(question=q)).json()["references"][
+                a.post("/api/v1/assistant", json={"question": q}).json()["references"][
                     0
                 ]["text"]
                 == "Automobile"
             )
-            assert not b.post("/api/v1/assistant", json=dict(question=q)).json()[
+            assert not b.post("/api/v1/assistant", json={"question": q}).json()[
                 "references"
             ]
         key = (
@@ -146,11 +148,12 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
     reason="Use a disposable PostgreSQL database",
 )
 def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from uuid import UUID
+
     from app import import_sqlite, models
     from app.db import Base
     from sqlalchemy import create_engine
-    from uuid import UUID
-    from dataclasses import replace
 
     monkeypatch.setattr(
         import_sqlite,
@@ -183,11 +186,11 @@ def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
         c.headers["X-TeachFlow"] = "account"
         uid = c.post(
             "/auth/register",
-            json=dict(
-                email=uuid4().hex + "@example.org",
-                password="test-password123",
-                invite="registration-test",
-            ),
+            json={
+                "email": uuid4().hex + "@example.org",
+                "password": "test-password123",
+                "invite": "registration-test",
+            },
         ).json()["id"]
         c.headers["X-TeachFlow"] = uid
         import_sqlite.run(path, UUID(uid))

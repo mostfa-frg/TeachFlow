@@ -1,4 +1,4 @@
-"""Course-scoped SQLite search with optional local sentence embeddings."""
+"""PostgreSQL hybrid retrieval and offline SQLite fallback."""
 
 import json
 import logging
@@ -7,6 +7,7 @@ import re
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
+
 from sqlalchemy import text
 
 
@@ -25,7 +26,7 @@ def encoder(path):
         from sentence_transformers import SentenceTransformer
 
         return SentenceTransformer(path, local_files_only=True)
-    except Exception:
+    except (OSError, ImportError, RuntimeError, ValueError, TypeError):
         logging.getLogger(__name__).warning("Local embedding model unavailable")
         return None
 
@@ -37,7 +38,7 @@ def embedding(value):
         try:
             vector = model.encode(value, normalize_embeddings=True).tolist()
             return json.dumps([path, vector])
-        except Exception:
+        except (OSError, ImportError, RuntimeError, ValueError, TypeError):
             logging.getLogger(__name__).warning(
                 "Embedding unavailable for this passage"
             )
@@ -103,6 +104,8 @@ def ranked_chunks(db, course, question, stop):
 
 @lru_cache(maxsize=1)
 def cross_encoder(path):
+    if path and not Path(path).is_dir():
+        raise RuntimeError("TEACHFLOW_RERANKER must point to a local model directory.")
     if path:
         from sentence_transformers import CrossEncoder
 
@@ -147,14 +150,14 @@ def index_passages(conn, chunks):
        VALUES (:key,:model,CAST(:v AS vector)) ON CONFLICT(chunk_id)
        DO UPDATE SET model=excluded.model,embedding=excluded.embedding"""),
         [
-            dict(key=c.id, model=path, v=json.dumps(v.tolist()))
+            {"key": c.id, "model": path, "v": json.dumps(v.tolist())}
             for c, v in zip(chunks, vectors, strict=True)
         ],
     )
 
 
 def pg_rank(db, course, question, tokens):
-    args = dict(course=course)
+    args = {"course": course}
     scope = " AND m.course_id=:course" if course else ""
     join = " FROM material_chunks c JOIN materials m ON m.id=c.material_id "
     rankings = []
@@ -202,14 +205,27 @@ def pg_rank(db, course, question, tokens):
     if not keys:
         return []
     from sqlalchemy import select
-    from app.models import MaterialChunk, Material
+
+    from app.models import Material, MaterialChunk
 
     rows = db.execute(
         select(MaterialChunk, Material.filename)
         .join(Material)
         .where(MaterialChunk.id.in_(keys))
     )
-    passages = {c.id: dict(id=c.id, text=c.text, label=name) for c, name in rows}
+    passages = {c.id: {"id": c.id, "text": c.text, "label": name} for c, name in rows}
     return [
         p["id"] for p in rerank(question, [passages[k] for k in keys if k in passages])
     ]
+
+
+def check_models():
+    """A configured but broken neural pipeline must not look like hybrid search."""
+    embed = os.getenv("TEACHFLOW_EMBEDDING_MODEL", "")
+    rank = os.getenv("TEACHFLOW_RERANKER", "")
+    if embed and encoder(embed) is None:
+        raise RuntimeError(
+            "Could not load TEACHFLOW_EMBEDDING_MODEL. Run scripts/install_retrieval.py."
+        )
+    if rank:
+        cross_encoder(rank)

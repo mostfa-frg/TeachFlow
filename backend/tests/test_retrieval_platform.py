@@ -1,9 +1,10 @@
-from app.ingestion import document_chunks
+import shutil
+from dataclasses import replace
+
+import pytest
 from app import ocr, search_index
 from app.api.v1 import router
-from dataclasses import replace
-import shutil
-import pytest
+from app.ingestion import document_chunks
 
 
 def test_boundaries():
@@ -55,7 +56,7 @@ def test_reranker(monkeypatch):
             return [0.01, 0.95]
 
     monkeypatch.setattr(search_index, "cross_encoder", lambda _: Ranker())
-    items = [dict(label="file", text=t) for t in ["first", "second"]]
+    items = [{"label": "file", "text": t} for t in ["first", "second"]]
     assert search_index.rerank("which", items)[0] == items[1]
 
 
@@ -76,7 +77,7 @@ def test_across_courses_and_bad_citations(client, monkeypatch, tmp_path):
             assert len(rows) == 2
             return schema(
                 answer="Invented fact",
-                citations=[dict(ref=rows[0]["ref"], quote="unverified")],
+                citations=[{"ref": rows[0]["ref"], "quote": "unverified"}],
             )
 
     monkeypatch.setattr(router, "roadmap_generator", Stub())

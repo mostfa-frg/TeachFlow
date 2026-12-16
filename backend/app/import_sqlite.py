@@ -2,16 +2,18 @@
 
 import argparse
 import json
-import sqlite3
 import shutil
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 from uuid import UUID
-from app.db import Base, SessionLocal, hosted, principal, material_directory
+
+from sqlalchemy import JSON, select, text
+
 from app import models
 from app.core.config import settings
+from app.db import Base, SessionLocal, hosted, material_directory, principal
 from app.search_index import index_passages
-from sqlalchemy import JSON, text, select
 
 
 def run(source, uid):

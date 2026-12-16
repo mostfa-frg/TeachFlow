@@ -1,3 +1,7 @@
+# Instructor platform update
+
+Account mode uses PostgreSQL with pgvector. SQLite remains the offline demo. Read [the new setup and limitations](PLATFORM.md) before using the older local workflow notes.
+
 # TeachFlow project status
 
 **3 December 2026 · Ready to rehearse the single-instructor localhost demo.** The synthetic instructor workflow passes on FastAPI and SQLite, from course setup through a cited assistant answer. The current verification results are in [the test report](TEST_REPORT.md). The demo uses recorded responses. Live AI output quality remains unverified.

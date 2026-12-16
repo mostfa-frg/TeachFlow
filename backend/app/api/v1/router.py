@@ -561,6 +561,10 @@ def generate_roadmap(
             "ids only from the supplied materials. Topic dependencies form a DAG."
         ),
     }
+    from app.db import principal
+    if principal.get():
+        profile = principal.get()["profile"]
+        context["teaching_preferences"] = {k: profile[k] for k in ("subject","language","level","style") if k in profile}
     from app.services import roadmap_calls, ROADMAP_CALL_LIMIT
     budget = roadmap_calls.set(iter(range(ROADMAP_CALL_LIMIT)))
     try:

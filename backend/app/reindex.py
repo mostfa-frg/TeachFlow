@@ -1,8 +1,10 @@
 """Backfill local embeddings after changing or installing the model."""
 
 import os
+
 from sqlalchemy import select, text
-from app.db import engine, principal, SessionLocal, hosted
+
+from app.db import SessionLocal, engine, hosted, principal
 from app.models import MaterialChunk
 from app.search_index import index_passages
 

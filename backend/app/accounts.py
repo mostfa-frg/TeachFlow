@@ -4,21 +4,21 @@ import hashlib
 import os
 import secrets
 from pathlib import Path
-from uuid import uuid4
 from typing import Literal
+from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, RedirectResponse
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.db import Base, engine, principal, schema_for
-from app import models  # register all tables
+from app import models  # noqa: F401
 from app.assistant import limit_chat
+from app.db import Base, engine, principal, schema_for
 
 router = APIRouter()
 web = Path(__file__).resolve().parents[2] / "frontend"
@@ -54,6 +54,13 @@ def bootstrap():
             id uuid PRIMARY KEY, sender uuid NOT NULL REFERENCES public.accounts(id),
             recipient uuid NOT NULL REFERENCES public.accounts(id), payload jsonb,
             created timestamptz DEFAULT now(), decision text DEFAULT 'pending')""")
+
+        # The local platform runs a single API worker. A restart interrupts its jobs.
+        for uid in conn.scalars(text("SELECT id FROM public.accounts")).all():
+            schema = schema_for(uid)
+            conn.exec_driver_sql(f"""UPDATE {schema}.planning_jobs
+                SET status='interrupted',message='Restarted. Resume from saved checkpoints.'
+                WHERE status IN ('queued','running')""")
 
 
 class Credentials(BaseModel):
@@ -106,9 +113,8 @@ async def gate(request, call_next):
                 return RedirectResponse("/account")
             return JSONResponse({"detail": "Sign in again"}, 401)
         if (
-            path.startswith("/api/")
-            and request.headers.get("x-teachflow") != user["id"]
-        ):
+            path.startswith("/api/") or path in ("/auth/profile", "/auth/logout")
+        ) and request.headers.get("x-teachflow") != user["id"]:
             return JSONResponse({"detail": "Reload this workspace"}, 403)
         if not user["profile"] and path == "/":
             return RedirectResponse("/account")
@@ -143,7 +149,7 @@ def save_profile(profile: Profile):
     with engine.begin() as conn:
         conn.execute(
             text("UPDATE public.accounts SET profile=CAST(:p AS jsonb) WHERE id=:id"),
-            dict(p=profile.model_dump_json(), id=principal.get()["id"]),
+            {"p": profile.model_dump_json(), "id": principal.get()["id"]},
         )
     return profile
 
@@ -153,7 +159,7 @@ def logout(request: Request, response: Response):
     with engine.begin() as conn:
         conn.execute(
             text("DELETE FROM public.logins WHERE digest=:d"),
-            dict(d=digest(request.cookies["tf_session"])),
+            {"d": digest(request.cookies["tf_session"])},
         )
     response.delete_cookie("tf_session")
     response.headers["Clear-Site-Data"] = '"storage"'
@@ -179,7 +185,7 @@ def authenticate(request: Request, response: Response, payload: Credentials):
                     text(
                         "INSERT INTO public.accounts(id,email,password_hash) VALUES(:id,:email,:pw)"
                     ),
-                    dict(id=uid, email=email, pw=hashes.hash(password)),
+                    {"id": uid, "email": email, "pw": hashes.hash(password)},
                 )
             except IntegrityError:
                 raise HTTPException(409, "Registration unavailable for this address.")
@@ -187,7 +193,7 @@ def authenticate(request: Request, response: Response, payload: Credentials):
         else:
             user = conn.execute(
                 text("SELECT id,password_hash FROM public.accounts WHERE email=:email"),
-                dict(email=email),
+                {"email": email},
             ).first()
             try:
                 hashes.verify(user.password_hash if user else dummy, password)
@@ -198,11 +204,11 @@ def authenticate(request: Request, response: Response, payload: Credentials):
             uid = user.id
         conn.execute(
             text("DELETE FROM public.logins WHERE expires<=now() OR digest=:d"),
-            dict(d=digest(request.cookies.get("tf_session", ""))),
+            {"d": digest(request.cookies.get("tf_session", ""))},
         )
         conn.execute(
             text("INSERT INTO public.logins VALUES(:d,:uid,now()+interval '12 hours')"),
-            dict(d=digest(token), uid=uid),
+            {"d": digest(token), "uid": uid},
         )
     response.set_cookie(
         "tf_session",

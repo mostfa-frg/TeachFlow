@@ -1,3 +1,7 @@
+# Instructor platform update
+
+Each account owns an isolated PostgreSQL schema and materials directory. Group handoff creates an independent recipient-approved snapshot. Assistant search spans the current instructor’s workspace. [Platform decisions and safeguards](PLATFORM.md) supersede the single-instructor decisions below for PostgreSQL deployments.
+
 # Decision register
 
 **22 November 2026 · Owner approved A1 option A.** The owner authorized Phase 00, a milestone branch, a push and a PR to main. The supplied rules and brief establish instructor-only use, a session graph, shared plans with group-specific evidence, one agent and human approval of generated changes. The baseline's technology selections describe current code. They do not authorize new providers, spending, data transfers or migration.

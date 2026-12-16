@@ -1,12 +1,16 @@
 """Recipient-bound, one-time copies of the current approved group plan."""
 
 import json
+from typing import Annotated
 from uuid import UUID, uuid4
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select, text
-from app.db import get_db, principal
+from sqlalchemy.orm import Session
+
 from app import models as m
+from app.db import get_db, principal
 
 router = APIRouter(prefix="/api/v1")
 order = [
@@ -70,6 +74,7 @@ def snapshot(db, group):
 
 def restore(db, data):
     from datetime import date, datetime
+
     from sqlalchemy import Date, DateTime
 
     ids = {
@@ -93,7 +98,7 @@ def restore(db, data):
 
 
 @router.post("/groups/{group_id}/handoff", status_code=201)
-def send(group_id: str, recipient: UUID, db=Depends(get_db)):
+def send(group_id: str, recipient: UUID, db: Annotated[Session, Depends(get_db)]):
     sender = principal.get()["id"]
     group = db.get(m.InstructorGroup, group_id)
     if not group:
@@ -106,25 +111,25 @@ def send(group_id: str, recipient: UUID, db=Depends(get_db)):
     db.execute(
         text("""INSERT INTO public.handoffs(id,sender,recipient,payload)
       VALUES(:key,:sender,:recipient,CAST(:data AS jsonb))"""),
-        dict(
-            key=key,
-            sender=sender,
-            recipient=recipient,
-            data=json.dumps(snapshot(db, group)),
-        ),
+        {
+            "key": key,
+            "sender": sender,
+            "recipient": recipient,
+            "data": json.dumps(snapshot(db, group)),
+        },
     )
     db.commit()
     return {"id": key}
 
 
 @router.get("/handoffs")
-def inbox(db=Depends(get_db)):
+def inbox(db: Annotated[Session, Depends(get_db)]):
     return (
         db.execute(
             text("""SELECT id,sender,recipient, payload->'courses'->0->>'name' AS course,
        payload->'instructor_groups'->0->>'name' AS name FROM public.handoffs
        WHERE :uid IN (sender,recipient) AND decision='pending' ORDER BY created DESC"""),
-            dict(uid=principal.get()["id"]),
+            {"uid": principal.get()["id"]},
         )
         .mappings()
         .all()
@@ -132,12 +137,12 @@ def inbox(db=Depends(get_db)):
 
 
 @router.post("/handoffs/{key}/{decision}")
-def decide(key: UUID, decision: str, db=Depends(get_db)):
+def decide(key: UUID, decision: str, db: Annotated[Session, Depends(get_db)]):
     row = db.execute(
         text(
             "SELECT * FROM public.handoffs WHERE id=:key AND decision='pending' FOR UPDATE"
         ),
-        dict(key=key),
+        {"key": key},
     ).first()
     role = "sender" if decision == "cancel" else "recipient"
     if (
@@ -149,7 +154,7 @@ def decide(key: UUID, decision: str, db=Depends(get_db)):
     course = restore(db, row.payload) if decision == "accept" else None
     db.execute(
         text("UPDATE public.handoffs SET payload=NULL,decision=:action WHERE id=:key"),
-        dict(action=decision, key=key),
+        {"action": decision, "key": key},
     )
     db.commit()
     return {"course_id": course}

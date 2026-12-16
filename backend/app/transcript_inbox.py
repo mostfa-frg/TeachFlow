@@ -92,6 +92,8 @@ async def lifespan(app):
     from app.db import hosted
     if hosted:
         from app.accounts import bootstrap
+        from app.search_index import check_models
+        await asyncio.to_thread(check_models)
         await asyncio.to_thread(bootstrap)
         yield
         return

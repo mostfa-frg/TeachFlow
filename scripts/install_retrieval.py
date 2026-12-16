@@ -1,7 +1,8 @@
 """Download public model weights once. No TeachFlow records are read."""
 
 from pathlib import Path
-from sentence_transformers import SentenceTransformer, CrossEncoder
+
+from sentence_transformers import CrossEncoder, SentenceTransformer
 
 root = Path.home() / ".teachflow" / "models"
 root.mkdir(parents=True, exist_ok=True)

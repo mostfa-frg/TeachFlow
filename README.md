@@ -1,10 +1,12 @@
 # TeachFlow
 
-TeachFlow helps one instructor plan a course, track each group's progress, review a transcript and prepare a follow-up. The presentation app runs on localhost with FastAPI, SQLite and the existing browser interface.
+TeachFlow helps instructors plan courses, track group progress, review transcript evidence and prepare follow-ups.
 
-## Local storage and AI privacy
+**[Start the PostgreSQL instructor platform](docs/PLATFORM.md)** for sign-in, profile setup, private workspaces, group handoff and multilingual hybrid retrieval. The account-enabled installation uses PostgreSQL and pgvector. The legacy SQLite demo remains available on localhost without authentication.
 
-TeachFlow is a local single-instructor MVP. Authentication is out of scope. Run it on localhost. Storage is currently SQLite only. When live AI is enabled, course text, transcripts and questions are sent to the configured LLM provider (Groq, Gemini or OpenRouter) for the relevant task. Ollama is a future local-model option.
+## AI privacy
+
+The optional provider receives relevant course records, retrieved evidence, instructor preferences, conversation history and questions. Transcript analysis shares transcript text with the configured provider. Tesseract, embeddings and reranking run locally. Do not put private data in public search interests.
 
 ## Try the synthetic demonstration
 
@@ -19,9 +21,10 @@ python scripts/demo_walkthrough.py --serve
 
 Open http://127.0.0.1:8000. The command creates a temporary database, applies migrations, loads the sample Python course, exercises the full API workflow and leaves the app open. The banner identifies recorded synthetic responses. Ctrl+C closes the demo and releases its temporary data. Use `--empty --serve` to perform the setup yourself.
 
-## Run with persistent local data
+## Run the legacy single-user SQLite app on localhost
 
 ```powershell
+$env:DATABASE_URL="sqlite:///./data/teachflow.db"
 cd backend
 python -m alembic upgrade head
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -37,7 +40,7 @@ This entry point stores local data under `backend/data`. Without provider creden
 4. Switch between groups to update objectives, set target dates and open incomplete prerequisites.
 5. Upload a synthetic TXT/MD transcript from session details. Review each quote and its reasoning, then approve the findings.
 6. Edit and approve each follow-up item. Copy approved text when ready.
-7. Open the Assistant in general chat, choose a course or group, or mention its name. Inspect references for course-specific answers. General chat allows 20 requests per client per minute.
+7. Ask the Assistant about any of your courses and groups. Mention the course name to target a proposed revision. Inspect the references before using an answer.
 
 ## Verification and reference
 
@@ -47,7 +50,7 @@ This entry point stores local data under `backend/data`. Without provider creden
 - [API outline, file formats and configuration](docs/development.md)
 - [Engineering decisions](docs/DECISIONS.md) and [future plan](docs/FUTURE_PLAN.md)
 
-On 4 December 2026, 90 backend tests and 22 frontend tests passed. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
+For the default suite, run in SQLite mode with both retrieval model variables blank. The PostgreSQL integration tests use a separate disposable database. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
 
 From the repository root, run the backend and frontend suites with these commands. Chromium setup and commands are in the walkthrough.
 
@@ -65,13 +68,13 @@ the repository-root .env and use the persistent local server commands above.
 ## Transcript imports
 
 In an approved session, **Session transcripts** accepts TXT, MD, VTT and SRT.
-Subtitle exports retain timestamps. Set `TRANSCRIPT_WATCH_DIR` to import
+Subtitle exports retain timestamps. In SQLite mode, set `TRANSCRIPT_WATCH_DIR` to import
 exports automatically as local review drafts. The session screen shows the
 required subfolder. See [setup and API details](docs/development.md#local-transcript-inbox).
 
 Open [/timing](http://127.0.0.1:8000/timing) on the same TeachFlow origin to compare local workflow durations with your own timed manual baseline. Setup runs from opening a new draft through submitting materials. Roadmap generation and approval are separate intervals. Transcript and package timings run from draft creation through approval, including any time away from the app. Assistant timing runs from submission through the response. The report records completed browser workflows and stores durations only.
 
-Material uploads are indexed in SQLite FTS5. For semantic retrieval, install sentence-transformers and set TEACHFLOW_EMBEDDING_MODEL to a local model directory before indexing. TeachFlow merges lexical and semantic ranks and falls back to lexical search when the encoder is unavailable.
+The legacy demo indexes materials with SQLite FTS5. For semantic retrieval, install sentence-transformers and set TEACHFLOW_EMBEDDING_MODEL to a local model directory before indexing. TeachFlow merges lexical and semantic ranks and falls back to lexical search when the encoder is unavailable.
 
 ## Suggestions and assistant tools
 

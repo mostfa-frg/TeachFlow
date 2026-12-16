@@ -3,6 +3,8 @@
 from collections.abc import Generator
 
 import sqlite3
+from contextvars import ContextVar
+from uuid import UUID
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
@@ -58,8 +60,6 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 # Tenant selection never comes from the URL, payload or model.
-from contextvars import ContextVar
-from uuid import UUID
 
 principal = ContextVar("principal", default=None)
 hosted = engine.dialect.name == "postgresql"

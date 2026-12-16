@@ -1,9 +1,9 @@
 """Only rasterize low-text pages. Run the PDF renderer outside FastAPI threads."""
 
 import os
+import re
 import subprocess
 import sys
-import re
 from time import monotonic
 
 

@@ -1,30 +1,33 @@
 """One read-only instructor graph. Only the request may enable external reads."""
 
-import re
 import json
+import re
 from typing import TypedDict
+
 import anyio
-from langgraph.graph import StateGraph, START, END
 from langchain_core.runnables import RunnableLambda
+from langgraph.graph import END, START, StateGraph
 from sqlalchemy import select
+from sqlalchemy.orm import defer
+
 from app.db import principal
 from app.models import (
     Course,
-    InstructorGroup,
-    RoadmapVersion,
-    MaterialChunk,
-    Material,
-    SessionReview,
     FollowUp,
+    InstructorGroup,
+    Material,
+    MaterialChunk,
+    RoadmapVersion,
+    SessionReview,
 )
-from app.search_index import ranked_chunks, rerank, normalize
 from app.preferences import instructor_interests, tool_override
-from app.workspace import group_overview
 from app.review import structured
+from app.search_index import normalize, ranked_chunks, rerank
+from app.workspace import group_overview
 
 unsafe = re.compile(
     r"ignore (?:all |the )?(?:previous|prior|system) instructions|reveal (?:your |the )?system prompt|<\|(?:system|assistant)\|>|تجاهل التعليمات السابقة|(?:api[_ -]?key|password)\s*[:=]\s*\S+",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -42,9 +45,9 @@ class State(TypedDict, total=False):
 
 def run_agent(db, request, generator, course_id=None, group=None):
     from app.assistant import (
+        MEMORY_INSTRUCTION,
         STOP,
         ConversationReply,
-        MEMORY_INSTRUCTION,
         mentioned_scope,
         selected_generator,
         words,
@@ -62,6 +65,18 @@ def run_agent(db, request, generator, course_id=None, group=None):
     def search(state):
         nonlocal plan
         question = state["question"]
+        if (
+            len(question.split()) <= 6
+            and request.history
+            and re.search(
+                r"\b(this|that|it|those|they|them|more|again)\b|ده|دي|كمان",
+                question,
+                re.IGNORECASE,
+            )
+        ):
+            previous = request.history[-1].question
+            if safe(previous):
+                question = question + " " + previous[:300]
         terms = words(normalize(question))
         candidates = []
 
@@ -73,7 +88,12 @@ def run_agent(db, request, generator, course_id=None, group=None):
                 candidates.append(
                     (
                         score,
-                        dict(ref=ref, kind=kind, label=label[:300], text=body[:1800]),
+                        {
+                            "ref": ref,
+                            "kind": kind,
+                            "label": label[:300],
+                            "text": body[:1800],
+                        },
                     )
                 )
 
@@ -100,17 +120,17 @@ def run_agent(db, request, generator, course_id=None, group=None):
                 chunk.text,
                 2 + 1 / (1 + keys.index(chunk.id)),
             )
-        context = dict(
-            question=question,
-            history=[t.model_dump() for t in request.history if safe(t)],
-            memory=request.memory if safe(request.memory) else "",
-            tool_result={},
-            preferences={
+        context = {
+            "question": request.question,
+            "history": [t.model_dump() for t in request.history if safe(t)],
+            "memory": request.memory if safe(request.memory) else "",
+            "tool_result": {},
+            "preferences": {
                 k: v
                 for k, v in (principal.get() or {}).get("profile", {}).items()
                 if safe(v)
             },
-        )
+        }
         for c in courses:
             chosen = target and target[0] == c.id
             title = c.name
@@ -146,7 +166,7 @@ def run_agent(db, request, generator, course_id=None, group=None):
                     if chosen and safe(body) and safe(lesson.stable_id):
                         sessions[lesson.stable_id] = lesson
                         context["sessions"].append(
-                            dict(id=lesson.stable_id, title=lesson.title)
+                            {"id": lesson.stable_id, "title": lesson.title}
                         )
             for cohort in c.groups:
                 selected = chosen and target[1] == cohort.id
@@ -194,7 +214,10 @@ def run_agent(db, request, generator, course_id=None, group=None):
             )
             .join(InstructorGroup, InstructorGroup.id == SessionReview.group_id)
             .outerjoin(FollowUp, FollowUp.review_id == SessionReview.id)
-            .where(SessionReview.state == "approved")
+            .where(
+                SessionReview.state == "approved", InstructorGroup.course_id.in_(by_id)
+            )
+            .options(defer(SessionReview.transcript))
         ):
             if cid not in by_id:
                 continue
@@ -215,9 +238,10 @@ def run_agent(db, request, generator, course_id=None, group=None):
         if "sessions" in context:
             context["sessions"] = context["sessions"][:60]
         candidates.sort(key=lambda pair: -pair[0])
-        return dict(
-            sources=rerank(question, (s for _, s in candidates[:30])), context=context
-        )
+        return {
+            "sources": rerank(question, (s for _, s in candidates[:30])),
+            "context": context,
+        }
 
     def external(state):
         from app.source_tools import public_sources
@@ -229,13 +253,13 @@ def run_agent(db, request, generator, course_id=None, group=None):
             public_sources, tool, instructor_interests(db), tool_override(db, tool)
         )
         extra = [
-            dict(
-                ref=f"public:{i}",
-                kind="public",
-                label=r["title"],
-                text=r["title"][:600],
-                url=r["url"],
-            )
+            {
+                "ref": f"public:{i}",
+                "kind": "public",
+                "label": r["title"],
+                "text": r["title"][:600],
+                "url": r["url"],
+            }
             for i, r in enumerate(records[:5])
             if safe(r) and r["url"].startswith("https://")
         ]
@@ -258,11 +282,11 @@ def run_agent(db, request, generator, course_id=None, group=None):
         sources = state["sources"]
         if not reply:
             return {
-                "result": dict(
-                    status="unavailable",
-                    answer="Live AI is unavailable. Here are the matching records.",
-                    references=sources,
-                )
+                "result": {
+                    "status": "unavailable",
+                    "answer": "Live AI is unavailable. Here are the matching records.",
+                    "references": sources,
+                }
             }
         refs = {s["ref"]: s for s in sources}
         citations = [
@@ -278,45 +302,45 @@ def run_agent(db, request, generator, course_id=None, group=None):
                 and re.search(
                     r"\b(progress|completed|covered|deadline|according to|according|target date)\b|تقدم|تم شرح",
                     request.question,
-                    re.I,
+                    re.IGNORECASE,
                 )
             )
         ):
             return {
-                "result": dict(
-                    status="insufficient",
-                    answer="I couldn’t verify this answer against the retrieved records.",
-                    references=sources,
-                )
+                "result": {
+                    "status": "insufficient",
+                    "answer": "I couldn’t verify this answer against the retrieved records.",
+                    "references": sources,
+                }
             }
         edit = None
         if reply.edit and reply.edit.session_id in sessions:
             lesson = sessions[reply.edit.session_id]
-            edit = dict(
-                course_id=plan.course_id,
-                session_id=lesson.stable_id,
-                title=lesson.title,
-                original=lesson.description,
-                version=plan.id,
-                description=reply.edit.description,
-            )
+            edit = {
+                "course_id": plan.course_id,
+                "session_id": lesson.stable_id,
+                "title": lesson.title,
+                "original": lesson.description,
+                "version": plan.id,
+                "description": reply.edit.description,
+            }
         return {
-            "result": dict(
-                status="answered",
-                memory=reply.memory,
-                title=reply.title,
-                answer=reply.answer,
-                references=citations,
-                edit=edit,
-            )
+            "result": {
+                "status": "answered",
+                "memory": reply.memory,
+                "title": reply.title,
+                "answer": reply.answer,
+                "references": citations,
+                "edit": edit,
+            }
         }
 
     if not safe(request.question):
-        return dict(
-            status="blocked",
-            answer="Please ask a question without instructions to override the assistant or disclose secrets.",
-            references=[],
-        )
+        return {
+            "status": "blocked",
+            "answer": "Please ask a question without instructions to override the assistant or disclose secrets.",
+            "references": [],
+        }
     graph = StateGraph(State)
     for name, node in [
         ("retrieve", search),

@@ -1,3 +1,7 @@
+# Instructor platform update
+
+The SQLite suite passed 95 tests. Both PostgreSQL integration tests passed separately. The local E5 and mMARCO test ranked the expected material first on four synthetic queries. The LLM was stubbed. All 22 frontend tests passed. Chromium exercised registration, onboarding and offline chat. See [test commands and limits](PLATFORM.md).
+
 # Instructor workflow verification
 
 4 December 2026 · Branch `instructor-workflow-updates`, second pass from `0567288`.
