@@ -45,7 +45,7 @@ def validation_error_handler(_request, exc: RequestValidationError) -> JSONRespo
             "error": {
                 "code": 422,
                 "message": "Request validation failed.",
-                "details": jsonable_encoder(exc.errors()),
+                "details": jsonable_encoder([{k:v for k,v in e.items() if k in ("loc","msg","type")} for e in exc.errors()]),
             }
         },
     )
@@ -96,3 +96,11 @@ app.include_router(preferences_router)
 
 from app.suggestions import router as suggestions_router
 app.include_router(suggestions_router)
+
+from app.db import hosted
+if hosted:
+    from app import accounts
+    app.middleware("http")(accounts.gate)
+    app.include_router(accounts.router)
+    from app.handoff import router as handoff_router
+    app.include_router(handoff_router)

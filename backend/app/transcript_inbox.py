@@ -89,6 +89,12 @@ class Inbox:
 
 @asynccontextmanager
 async def lifespan(app):
+    from app.db import hosted
+    if hosted:
+        from app.accounts import bootstrap
+        await asyncio.to_thread(bootstrap)
+        yield
+        return
     from app.planning import interrupt_stale_jobs
     await asyncio.to_thread(interrupt_stale_jobs)
     setting = os.getenv("TRANSCRIPT_WATCH_DIR")

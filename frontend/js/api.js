@@ -3,7 +3,14 @@ const apiEvents = new EventTarget();
 async function apiRequest(path, options = {}) {
   let response;
   try {
+    const owner = globalThis.document?.body?.dataset?.owner;
+    if(owner) {
+      const headers = new Headers(options.headers);
+      headers.set('X-TeachFlow',owner);
+      options = {...options, headers};
+    }
     response = await fetch('/api/v1' + path, options);
+    if(owner && response.status===401) location.replace('/account');
   } catch (cause) {
     if (options.signal?.aborted) throw new Error('The wait timed out. Retry to reconnect to the saved job.');
     throw new Error('The browser could not reach TeachFlow. Check that the local server is running, then retry.', {cause});

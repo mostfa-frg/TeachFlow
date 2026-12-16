@@ -56,3 +56,24 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+# Tenant selection never comes from the URL, payload or model.
+from contextvars import ContextVar
+from uuid import UUID
+
+principal = ContextVar("principal", default=None)
+hosted = engine.dialect.name == "postgresql"
+
+
+def schema_for(uid):
+    return "tf_" + UUID(str(uid)).hex
+
+
+@event.listens_for(SessionLocal, "after_begin")
+def workspace_path(session, transaction, connection):
+    if connection.dialect.name == "postgresql":
+        uid = principal.get()["id"]
+        schema = schema_for(uid)
+        if session.info.setdefault("owner", uid) != uid:
+            raise RuntimeError("Workspace changed during a session")
+        connection.exec_driver_sql(f"SET LOCAL search_path TO {schema}, public")

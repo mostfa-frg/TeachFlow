@@ -1,4 +1,6 @@
 """Durable generation for the single-process local instructor workspace."""
+from contextvars import copy_context
+from app.db import principal
 import logging
 import hashlib
 from app.core.config import settings
@@ -158,7 +160,7 @@ def run(key, generator):
             db.commit()
     finally:
         with lock:
-            active.discard(key)
+            active.discard((str((principal.get() or {}).get("id")),key))
 
 
 @router.post("/{course}/planning-jobs", status_code=202)
@@ -172,11 +174,11 @@ def enqueue(course:str, key:str=Header(alias="Idempotency-Key",min_length=1,max_
         if not job:
             job=PlanningJob(id=key,course_id=course,status="queued",message="Waiting to start")
             db.add(job)
-        if job.status!="done" and key not in active:
+        if job.status!="done" and (str((principal.get() or {}).get("id")),key) not in active:
             job.status="queued"
             db.commit()
-            active.add(key)
-            worker.submit(run,key,generator)
+            active.add((str((principal.get() or {}).get("id")),key))
+            worker.submit(copy_context().run,run,key,generator)
         return info(job)
 
 

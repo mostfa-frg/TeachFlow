@@ -98,6 +98,11 @@ def health() -> dict[str, str]:
 
 @router.get("/health/ready", tags=["operations"])
 def readiness(db: Session = Depends(get_db)) -> dict[str, str]:
+    from app.db import engine, hosted
+    if hosted:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return {"status":"ready","database":"connected"}
     db.execute(text("SELECT 1"))
     return {"status": "ready", "database": "connected"}
 

@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeachFlow • Instructor account</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#133f35;font:16px/1.5 system-ui}main{max-width:540px;margin:5vh auto;padding:32px;border-radius:24px;background:white;box-shadow:0 12px 45px #1238240c}img{max-width:150px;height:42px}h1{line-height:1.15;letter-spacing:-1px}label{display:block;font-weight:600;margin:14px 0}input,select,textarea,button{font:inherit;border-radius:10px;padding:10px 14px}input,textarea,select{display:block;width:100%;margin-top:4px;border:1px solid #c6d8d2}button{cursor:pointer;background:#105749;color:white;border:none;margin:6px 4px 6px 0}button.secondary{background:#edf5f1;color:#154639}small{overflow-wrap:anywhere}p{color:#476058}#error{color:#932711}article{padding:12px 0;border-top:1px solid #d3e2db;overflow-wrap:anywhere}button:disabled{opacity:.5}
+</style></head>
+<body><main><img src="/assets/teachflow-logo.svg" alt="TeachFlow">
+<form id="login" hidden><h1>Instructor sign in</h1><label>Email<input type="email" name="email" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>
+<label hidden id="invite">Instructor invite<input name="invite" type="password" autocomplete="off"></label>
+<button>Sign in</button><button class="secondary" type="button" id="toggle">Create account</button></form>
+<form id="profile" hidden><h1>How do you teach?</h1><p>Set the starting level for new courses and tailor your assistant’s explanations. You can change these preferences anytime.</p>
+<label>Your name<input name="name" maxlength="80" required></label>
+<label>Subject or specialty<input name="subject" maxlength="150" placeholder="Applied machine learning" required></label>
+<label>Typical learner level<select name="level"><option>beginner</option><option>intermediate</option><option>advanced</option><option>mixed</option></select></label>
+<label>Preferred response language<select name="language"><option>English</option><option>Arabic</option><option>Bilingual</option></select></label>
+<label>Teaching preferences<textarea name="style" required maxlength="300" placeholder="Start with a worked example, then ask a short question."></textarea></label>
+<button>Save and open workspace</button><button type="button" class="secondary" id="logout">Sign out</button></form>
+<section hidden id="sharing"><h2>Group handoffs</h2><small id="identity"></small><div id="offers"></div></section>
+<p id="error" role="alert"></p></main>
+<script>
+const $=id=>document.getElementById(id);
+let owner='account',register=false;
+async function request(path,data){
+ $('error').textContent='';
+ const r=await fetch(path,{headers:{'Content-Type':'application/json','X-TeachFlow':owner},
+ method:data?'POST':'GET',body:data?JSON.stringify(data):undefined});
+ if(!r.ok){const msg=await r.json();throw Error(msg.error?.message||msg.detail||'Request failed')}
+ return r.json()
+}
+function report(e){$('error').textContent=e.message}
+$('toggle').onclick=()=>{
+ register=!register;$('invite').hidden=!register;
+ $('login').querySelector('h1').textContent=register?'Create instructor account':'Instructor sign in';
+ $('login').querySelector('button').textContent=register?'Register':'Sign in';
+ $('toggle').textContent=register?'Back to sign in':'Create account';
+ $('login').elements.password.autocomplete=register?'new-password':'current-password'
+};
+for(const id of ['login','profile'])$(id).onsubmit=async e=>{
+ e.preventDefault();const b=e.submitter;b.disabled=true;
+ try{await request('/auth/'+(id==='profile'?'profile':register?'register':'login'),Object.fromEntries(new FormData($(id))));
+ location.replace('/')}catch(err){report(err)}finally{b.disabled=false}
+};
+$('logout').onclick=async()=>{try{await request('/auth/logout',{});sessionStorage.clear();location.replace('/account')}catch(err){report(err)}};
+async function init(){
+ const me=await fetch('/auth/me');
+ if(me.status===401){$('login').hidden=false;return}
+ const {id,profile}=await me.json();owner=id;$('profile').hidden=false;
+ for(const [key,value] of Object.entries(profile))$('profile').elements[key].value=value;
+ $('sharing').hidden=false;$('identity').textContent='Your instructor ID is '+id;
+ for(const offer of await request('/api/v1/handoffs')){
+ const incoming=offer.recipient===id;
+ const a=document.createElement('article');
+ a.textContent=offer.course+' / '+offer.name+(incoming?' from '+offer.sender:' to '+offer.recipient);
+ a.append(document.createElement('br'));
+ for(const action of incoming?['Accept','Decline']:['Cancel']){
+ const b=document.createElement('button');b.textContent=action;
+ b.onclick=async()=>{try{await request('/api/v1/handoffs/'+offer.id+'/'+action.toLowerCase(),{});location.replace(action==='Accept'?'/':'/account')}catch(err){report(err)}};
+ a.append(b)}
+ $('offers').append(a)}
+}
+init().catch(report);
+</script></body></html>
