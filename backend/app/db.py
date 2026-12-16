@@ -77,3 +77,11 @@ def workspace_path(session, transaction, connection):
         if session.info.setdefault("owner", uid) != uid:
             raise RuntimeError("Workspace changed during a session")
         connection.exec_driver_sql(f"SET LOCAL search_path TO {schema}, public")
+
+
+@event.listens_for(SessionLocal, "after_flush")
+def vectorize_passages(db, flush_context):
+    if db.get_bind().dialect.name == "postgresql":
+        from app.models import MaterialChunk
+        from app.search_index import index_passages
+        index_passages(db.connection(), [c for c in db.new if isinstance(c, MaterialChunk)])

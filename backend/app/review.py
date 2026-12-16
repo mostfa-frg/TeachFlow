@@ -371,7 +371,8 @@ def edit_item(key: str, item: str, request: ItemEdit, db: Session = Depends(get_
 
 def transcript_folder(db, group_id, session_id, prepare=False):
     group, session = group_session(db, group_id, session_id)
-    setting = os.getenv("TRANSCRIPT_WATCH_DIR")
+    from app.db import hosted
+    setting = None if hosted else os.getenv("TRANSCRIPT_WATCH_DIR")
     info = dict(group=group.name, session=session.title, path=None, state="disabled")
     if not setting:
         if prepare:
