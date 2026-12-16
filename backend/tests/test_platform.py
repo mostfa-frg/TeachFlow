@@ -139,3 +139,60 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
         assert b.get("/auth/me").status_code == 401
         b.post("/auth/login", json=credentials).raise_for_status()
         assert b.get("/auth/me").json()["id"] == second
+
+
+@pytest.mark.skipif(
+    not hosted or os.getenv("TF_TEST_PG") != "1",
+    reason="Use a disposable PostgreSQL database",
+)
+def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
+    from app import import_sqlite, models
+    from app.db import Base
+    from sqlalchemy import create_engine
+    from uuid import UUID
+    from dataclasses import replace
+
+    monkeypatch.setattr(
+        import_sqlite,
+        "settings",
+        replace(import_sqlite.settings, data_dir=tmp_path / "dest"),
+    )
+    monkeypatch.setenv("TEACHFLOW_INVITE", "registration-test")
+    path = tmp_path / "old.db"
+    source = create_engine("sqlite:///" + str(path))
+    Base.metadata.create_all(source)
+    with source.begin() as conn:
+        cid = str(uuid4())
+        conn.execute(
+            models.Course.__table__.insert().values(id=cid, name="Existing course")
+        )
+        conn.execute(
+            models.Material.__table__.insert().values(
+                course_id=cid,
+                filename="file.txt",
+                storage_name="file.txt",
+                size_bytes=5,
+                status="processed",
+            )
+        )
+    source.dispose()
+    (tmp_path / "materials").mkdir()
+    (tmp_path / "materials" / "file.txt").write_text("hello")
+    before = path.read_bytes()
+    with TestClient(app, base_url="https://testserver") as c:
+        c.headers["X-TeachFlow"] = "account"
+        uid = c.post(
+            "/auth/register",
+            json=dict(
+                email=uuid4().hex + "@example.org",
+                password="test-password123",
+                invite="registration-test",
+            ),
+        ).json()["id"]
+        c.headers["X-TeachFlow"] = uid
+        import_sqlite.run(path, UUID(uid))
+        assert c.get("/api/v1/courses/" + cid).json()["name"] == "Existing course"
+        with pytest.raises(ValueError, match="empty"):
+            import_sqlite.run(path, UUID(uid))
+        assert path.read_bytes() == before
+        assert next((tmp_path / "dest").rglob("file.txt")).read_text() == "hello"

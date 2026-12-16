@@ -85,3 +85,7 @@ def vectorize_passages(db, flush_context):
         from app.models import MaterialChunk
         from app.search_index import index_passages
         index_passages(db.connection(), [c for c in db.new if isinstance(c, MaterialChunk)])
+
+
+def material_directory(root):
+    return root / schema_for(principal.get()["id"]) / "materials" if hosted else root / "materials"

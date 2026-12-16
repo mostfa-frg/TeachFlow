@@ -60,6 +60,8 @@ from app.services import (
 logger = logging.getLogger("teachflow")
 router = APIRouter()
 roadmap_generator: RoadmapGenerator = SharedGenerator(configured_profiles())
+from app.db import material_directory
+
 ALLOWED_TYPES = {
     ".jpg": {"image/jpeg","application/octet-stream"},
     ".jpeg": {"image/jpeg","application/octet-stream"},
@@ -134,7 +136,7 @@ def delete_course(course_id: str, db: Session = Depends(get_db)) -> None:
     ]
     db.delete(course)
     db.commit()
-    material_dir = settings.data_dir / "materials"
+    material_dir = material_directory(settings.data_dir)
     for name in material_names:
         try:
             (material_dir / name).unlink(missing_ok=True)
@@ -291,7 +293,7 @@ def upload_material(
     filename = _clean_filename(file.filename)
     extension = Path(filename).suffix.lower()
     media_type = file.content_type
-    storage_root = settings.data_dir / "materials"
+    storage_root = material_directory(settings.data_dir)
     storage_root.mkdir(parents=True, exist_ok=True)
     ident = str(uuid4())
     storage_name = f"{ident}{extension if extension in ALLOWED_TYPES else '.bin'}"
@@ -400,7 +402,7 @@ def delete_material(
     material = db.get(Material, material_id)
     if not material or material.course_id != course_id:
         raise HTTPException(404, "Material not found for this course.")
-    material_dir = settings.data_dir / "materials"
+    material_dir = material_directory(settings.data_dir)
     stored_names = (material.storage_name, material.extracted_name)
     db.delete(material)
     db.commit()
@@ -424,7 +426,7 @@ def delete_material(
 def list_materials(course_id: str, db: Session = Depends(get_db)) -> list[Material]:
     if not db.get(Course, course_id):
         raise HTTPException(404, "Course not found.")
-    index_legacy_exports(db,course_id,settings.data_dir / "materials")
+    index_legacy_exports(db,course_id,material_directory(settings.data_dir))
     return list(
         db.scalars(
             select(Material)
@@ -502,7 +504,7 @@ def generate_roadmap(
         )
         if existing:
             return _roadmap_response(_get_roadmap(db, existing.id))
-    index_legacy_exports(db,course_id,settings.data_dir / "materials")
+    index_legacy_exports(db,course_id,material_directory(settings.data_dir))
     full_evidence = getattr(generator, "full_evidence", False)
     material_records = list(
         db.scalars(
