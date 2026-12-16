@@ -2,35 +2,11 @@
 
 TeachFlow helps instructors plan courses, track group progress, review transcript evidence and prepare follow-ups.
 
-**[Start the PostgreSQL instructor platform](docs/PLATFORM.md)** for sign-in, profile setup, private workspaces, group handoff and multilingual hybrid retrieval. The account-enabled installation uses PostgreSQL and pgvector. The legacy SQLite demo remains available on localhost without authentication.
+**[Start the PostgreSQL instructor platform](docs/PLATFORM.md)** for sign-in, profile setup, private workspaces, group handoff and multilingual hybrid retrieval.
 
 ## AI privacy
 
 The optional provider receives relevant course records, retrieved evidence, instructor preferences, conversation history and questions. Transcript analysis shares transcript text with the configured provider. Tesseract, embeddings and reranking run locally. Do not put private data in public search interests.
-
-## Try the synthetic demonstration
-
-From the repository root in Windows PowerShell, with Python installed, run the following commands.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python scripts/demo_walkthrough.py --serve
-```
-
-Open http://127.0.0.1:8000. The command creates a temporary database, applies migrations, loads the sample Python course, exercises the full API workflow and leaves the app open. The banner identifies recorded synthetic responses. Ctrl+C closes the demo and releases its temporary data. Use `--empty --serve` to perform the setup yourself.
-
-## Run the legacy single-user SQLite app on localhost
-
-```powershell
-$env:DATABASE_URL="sqlite:///./data/teachflow.db"
-cd backend
-python -m alembic upgrade head
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-This entry point stores local data under `backend/data`. Without provider credentials, roadmap generation returns 503, review and package editors offer manual drafting, and the Assistant shows locally retrieved references. Provider selection and live quality evaluation require an owner decision.
 
 ## Instructor workflow
 
@@ -38,43 +14,30 @@ This entry point stores local data under `backend/data`. Without provider creden
 2. Upload materials and inspect extraction status and source locations.
 3. Review the proposed sessions, edit topics and typed links, then approve the roadmap.
 4. Switch between groups to update objectives, set target dates and open incomplete prerequisites.
-5. Upload a synthetic TXT/MD transcript from session details. Review each quote and its reasoning, then approve the findings.
+5. Open **Session debrief** from a session. Paste notes or upload a transcript. Check gaps and approve the debrief.
 6. Edit and approve each follow-up item. Copy approved text when ready.
 7. Ask the Assistant about any of your courses and groups. Mention the course name to target a proposed revision. Inspect the references before using an answer.
 
 ## Verification and reference
 
-- [Demo commands and manual browser checklist](docs/DEMO_WALKTHROUGH.md)
-- [Test results and verification limits](docs/TEST_REPORT.md)
-- [Project status](docs/PROJECT_STATUS.md) and [approved local scope](docs/product/MVP_SCOPE.md)
 - [API outline, file formats and configuration](docs/development.md)
-- [Engineering decisions](docs/DECISIONS.md) and [future plan](docs/FUTURE_PLAN.md)
 
-For the default suite, run in SQLite mode with both retrieval model variables blank. The PostgreSQL integration tests use a separate disposable database. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
+For the default suite, the test harness uses an isolated in-memory database. The PostgreSQL integration tests use a separate disposable database. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
 
-From the repository root, run the backend and frontend suites with these commands. Chromium setup and commands are in the walkthrough.
+From the repository root, run the backend and frontend suites with these commands.
 
 ```sh
 python -m pytest -q
 node --test frontend/tests/roadmap-layout.test.cjs frontend/tests/session-graph.test.cjs frontend/tests/workspace.test.cjs
 ```
 
-In the empty demo, Generate roadmap builds a local outline from the current course
-details and uploaded passages. This mode uses up to five passages per file and
-labels the result as an offline outline. The seeded walkthrough still uses its
-recorded Python plan. To generate a live AI proposal, configure the provider in
-the repository-root .env and use the persistent local server commands above.
+## Session debrief
 
-## Transcript imports
+Use pasted text, TXT, MD, VTT or SRT up to 100 KB. Remove sensitive details before submitting. The configured provider receives the text. If generation is unavailable, enter coverage manually.
 
-In an approved session, **Session transcripts** accepts TXT, MD, VTT and SRT.
-Subtitle exports retain timestamps. In SQLite mode, set `TRANSCRIPT_WATCH_DIR` to import
-exports automatically as local review drafts. The session screen shows the
-required subfolder. See [setup and API details](docs/development.md#local-transcript-inbox).
+For objectives without evidence, local search proposes up to two excerpts. Check the context and subtitle time, then choose **Use quote** or select another passage. Covered and partial findings require exact evidence. Approval produces a copyable list of gaps to revisit or verify. It leaves group progress unchanged.
 
 Open [/timing](http://127.0.0.1:8000/timing) on the same TeachFlow origin to compare local workflow durations with your own timed manual baseline. Setup runs from opening a new draft through submitting materials. Roadmap generation and approval are separate intervals. Transcript and package timings run from draft creation through approval, including any time away from the app. Assistant timing runs from submission through the response. The report records completed browser workflows and stores durations only.
-
-The legacy demo indexes materials with SQLite FTS5. For semantic retrieval, install sentence-transformers and set TEACHFLOW_EMBEDDING_MODEL to a local model directory before indexing. TeachFlow merges lexical and semantic ranks and falls back to lexical search when the encoder is unavailable.
 
 ## Suggestions and assistant tools
 

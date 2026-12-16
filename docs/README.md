@@ -1,6 +1,6 @@
 # TeachFlow documentation
 
-Start with the [project status](PROJECT_STATUS.md) for implemented features and remaining work. To run the local demo, follow the [walkthrough](DEMO_WALKTHROUGH.md).
+Start with [platform setup](PLATFORM.md) and [project status](PROJECT_STATUS.md). Early product and decision records describe the original prototype.
 
 | Record | Purpose |
 | --- | --- |

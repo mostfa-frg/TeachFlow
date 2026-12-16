@@ -38,10 +38,3 @@ function workspaceView(screen, course, group, escapeHtml, loadStatus = 'ready') 
     ${screen==='roadmap-progress' && facts?.archived?.length ? '<h2>Archived group progress</h2>'+facts.archived.map(r=>`<p>Version ${escapeHtml(r.version)} · ${escapeHtml(r.title)} · ${escapeHtml(r.state)} · ${escapeHtml(r.completed.join(', '))}</p>`).join('') : ''}
     ${screen==='approvals'?`<details class="decision-history"><summary>Approval history</summary><ul>${(course?.history||[]).map(e=>`<li>${escapeHtml(e.timestamp)} · ${escapeHtml(e.item)} · ${escapeHtml(e.state)}${e.source_url ? `<details><summary>Evidence</summary><p>${escapeHtml(e.evidence)}</p>${sourceLink(e.source_url,escapeHtml)} · Fetched ${escapeHtml(e.fetched_at)}</details>` : ''}</li>`).join('')||'<li>No changes yet.</li>'}</ul></details>`:''}</section>`;
 }
-
-function showFixtureBanner(event) {
-  const banner = document.createElement('p');
-  banner.id = 'fixture-mode';
-  banner.textContent = event.offlineOutline ? 'Offline demo · roadmaps use your materials · chat and review use recorded replies' : 'Synthetic demonstration · recorded provider responses';
-  document.body.prepend(banner);
-}

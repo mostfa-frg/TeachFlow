@@ -12,7 +12,21 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.api.v1.router import router
 from app.assistant import router as assistant_router
 from app.review import router as review_router
-from app.transcript_inbox import lifespan
+import asyncio
+from contextlib import asynccontextmanager
+from app.db import hosted
+from app import accounts
+from app.search_index import check_models
+from app.handoff import router as handoff_router
+
+@asynccontextmanager
+async def lifespan(app):
+    if not hosted:
+        raise RuntimeError("TeachFlow requires PostgreSQL with pgvector. See docs/PLATFORM.md.")
+    await asyncio.to_thread(check_models)
+    await asyncio.to_thread(accounts.bootstrap)
+    yield
+
 from app.workspace import router as workspace_router
 from app.core.logging import configure_logging
 
@@ -48,14 +62,6 @@ def validation_error_handler(_request, exc: RequestValidationError) -> JSONRespo
                 "details": jsonable_encoder([{k:v for k,v in e.items() if k in ("loc","msg","type")} for e in exc.errors()]),
             }
         },
-    )
-
-
-@app.get("/", include_in_schema=False)
-def prototype() -> FileResponse:
-    return FileResponse(
-        Path(__file__).resolve().parents[2] / "frontend" / "index.html",
-        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -97,10 +103,6 @@ app.include_router(preferences_router)
 from app.suggestions import router as suggestions_router
 app.include_router(suggestions_router)
 
-from app.db import hosted
-if hosted:
-    from app import accounts
-    app.middleware("http")(accounts.gate)
-    app.include_router(accounts.router)
-    from app.handoff import router as handoff_router
-    app.include_router(handoff_router)
+app.middleware("http")(accounts.gate)
+app.include_router(accounts.router)
+app.include_router(handoff_router)

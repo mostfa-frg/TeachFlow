@@ -16,8 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
-from app.ingestion import CODE_TYPES, document_chunks, calendar_preview, index_legacy_exports
-from app.graph import as_proposal, write_graph, preserve_legacy_fields
+from app.ingestion import CODE_TYPES, document_chunks, calendar_preview
+from app.graph import as_proposal, write_graph, preserve_omitted_fields
 from app.db import get_db
 from app.models import (
     ApprovalEvent, Course,
@@ -426,7 +426,6 @@ def delete_material(
 def list_materials(course_id: str, db: Session = Depends(get_db)) -> list[Material]:
     if not db.get(Course, course_id):
         raise HTTPException(404, "Course not found.")
-    index_legacy_exports(db,course_id,material_directory(settings.data_dir))
     return list(
         db.scalars(
             select(Material)
@@ -504,7 +503,6 @@ def generate_roadmap(
         )
         if existing:
             return _roadmap_response(_get_roadmap(db, existing.id))
-    index_legacy_exports(db,course_id,material_directory(settings.data_dir))
     full_evidence = getattr(generator, "full_evidence", False)
     material_records = list(
         db.scalars(
@@ -777,7 +775,7 @@ def edit_roadmap(
         ).all()
     )
     try:
-        preserve_legacy_fields(proposal,as_proposal(_roadmap_response(roadmap)))
+        preserve_omitted_fields(proposal,as_proposal(_roadmap_response(roadmap)))
         validate_roadmap(proposal, course_material_ids)
         validate_chunk_references(proposal, dict(db.execute(select(MaterialChunk.id, MaterialChunk.material_id)
                                   .where(MaterialChunk.material_id.in_(course_material_ids))).all()))

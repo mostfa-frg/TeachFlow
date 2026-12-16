@@ -20,25 +20,20 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
       status.append(retry);
     } finally { body.inert = false; }
   }
-  // SQLite returns UTC timestamps without an offset.
   const createdTime = record => Date.parse(record.created_at && /(?:Z|[+-]\d\d:\d\d)$/.test(record.created_at)
     ? record.created_at : record.created_at + 'Z');
   const modeLabel = mode => mode==='manual' ? 'Manual review draft' : 'AI-generated proposal';
   async function list() {
     const rows = await reviewApi.list(route.group,route.session);
-    body.innerHTML = `<header class="transcript-heading"><h1>Session transcripts</h1><p data-session-name></p></header>
-      <div class="transcript-imports">
-        <section class="transcript-card"><h2>Import a transcript</h2>
-          <p>Select a TXT, MD, VTT or SRT file up to 100 KB. Review it against this session’s objectives.</p>
-          <label class="btn primary transcript-picker">Import transcript<input id="transcript-file" type="file" accept=".txt,.md,.vtt,.srt"></label>
-          <div class="transcript-selection" hidden><span data-filename></span> <button type="button" class="btn" id="upload-transcript">Review transcript</button></div>
-        </section>
-        <section class="transcript-card transcript-auto"><h2>Automatic folder import</h2>
-          <p>Save exports to this session’s folder. TeachFlow picks them up while it’s running and creates local review drafts.</p>
-          <details open><summary>Folder setup</summary><div data-folder-guide role="region" aria-label="Folder setup instructions">Checking inbox settings…</div></details>
+    body.innerHTML = `<header class="transcript-heading"><div class="eyebrow">Session debrief</div><h1>${escapeHtml(route.title||"What did you cover?")}</h1></header>
+      <div class="transcript-imports" style="grid-template-columns:1fr">
+        <section class="transcript-card"><h2>What did you cover?</h2>
+          <p>Paste notes or choose a TXT, MD, VTT or SRT file up to 100 KB. TeachFlow checks each objective and highlights gaps. Your configured AI provider receives the submitted text.</p>
+          <textarea id="session-notes" aria-label="Session notes" rows="5" placeholder="Paste your transcript or teaching notes here…"></textarea><label class="btn transcript-picker">Choose file<input id="transcript-file" type="file" accept=".txt,.md,.vtt,.srt"></label>
+          <div class="transcript-selection" hidden><span data-filename></span> <button type="button" class="btn primary" id="upload-transcript">Analyze session</button></div>
         </section>
       </div>
-      <section class="transcript-reviews"><header><h2>Transcript reviews</h2><button type="button" class="btn" data-refresh>Refresh reviews</button></header>
+      <section class="transcript-reviews"><header><h2>Previous debriefs</h2><button type="button" class="btn" data-refresh>Refresh reviews</button></header>
       <div data-review-list></div></section>`;
     const reviews = body.querySelector('[data-review-list]');
     function showRows(rows) {
@@ -47,13 +42,24 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     showRows(rows);
     const picker = body.querySelector('#transcript-file');
     const upload = body.querySelector('#upload-transcript');
-    picker.onchange = () => {
-      const file = picker.files[0];
-      body.querySelector('.transcript-selection').hidden = !file;
-      body.querySelector('[data-filename]').textContent = file?.name || '';
+    const notes=body.querySelector('#session-notes');
+    const selected=()=>picker.files[0] || (notes.value.trim() ? new File([notes.value],'Session notes.txt',{type:'text/plain'}) : null);
+    picker.onchange=notes.oninput=()=>{
+      const file=selected();
+      notes.disabled=!!picker.files[0];
+      picker.disabled=!!notes.value.trim();
+      body.querySelector('.transcript-selection').hidden=!file;
+      body.querySelector('[data-filename]').textContent=file ? file.name+' · '+Math.ceil(file.size/1000)+' KB' : '';
+      upload.disabled=!!file && file.size>100000;
+      if(upload.disabled)body.querySelector('[data-filename]').textContent+=' · Shorten to 100 KB';
     };
+    const clear=document.createElement('button');
+    clear.className='btn';
+    clear.textContent='Clear';
+    clear.onclick=()=>{picker.value=notes.value='';picker.onchange();};
+    upload.after(clear);
     upload.onclick = () => {
-      const file = picker.files[0];
+      const file = selected();
       if (file) perform('Could not review the transcript', async()=>{
         showReview(await reviewApi.upload(route.group, route.session, file));
         await changed();
@@ -66,46 +72,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
       const row = event.target.closest('[data-review]');
       if (row) perform('Could not open the transcript review', async()=>showReview(await reviewApi.read(row.dataset.review)));
     };
-    const guide = body.querySelector('[data-folder-guide]');
-    const caption = body.querySelector('[data-session-name]');
-    const path = '/groups/'+route.group+'/sessions/'+route.session+'/transcript-folder';
-    async function setup(method) {
-      try {
-        const info = await apiRequest(path, {method});
-        caption.textContent = info.group + ' · ' + info.session;
-        const ready = info.state === 'ready';
-        const first = info.state === 'disabled'
-          ? 'Create an inbox folder on the computer running TeachFlow. Set its path in the project’s <code>.env</code>, for example <code>TRANSCRIPT_WATCH_DIR=C:/TeachFlow/Transcripts</code>. Restart TeachFlow and reopen this session.'
-          : info.state === 'missing' ? 'Create the configured inbox folder: <code>'+escapeHtml(info.path)+'</code>. Then refresh this page.'
-          : 'Your transcript inbox is configured.';
-        guide.innerHTML = `<ol><li>${first}</li><li>${ready?'Copy the folder path. Its two IDs identify this group and session so each export goes to the right review.':'Choose <strong>Create session folder</strong> once the inbox is configured.'}
-          ${info.state === 'unprepared'?'<button type="button" class="btn" data-prepare>Create session folder</button>':''}
-          ${ready?'<label>Session folder path<input readonly data-path></label><button class="btn" type="button" data-copy>Copy folder path</button>':''}
-          </li><li>Set your transcription app’s export location to that folder, or save finished transcripts there. After a few seconds, select <strong>Refresh reviews</strong> to see new drafts.</li></ol>
-          <p class="folder-feedback" role="status"></p>`;
-        const prepare = guide.querySelector('[data-prepare]');
-        if (prepare) prepare.onclick = () => {prepare.disabled=true; setup('POST');};
-        if (ready) {
-          const field = guide.querySelector('[data-path]');
-          field.value = info.path;
-          guide.querySelector('[data-copy]').onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(info.path);
-              guide.querySelector('[role=status]').textContent = 'Folder path copied.';
-            } catch {
-              field.focus(); field.select();
-              guide.querySelector('[role=status]').textContent = 'The path is selected. Use your copy shortcut.';
-            }
-          };
-        }
-      } catch (error) {
-        guide.textContent = error.message + ' ';
-        const retry = document.createElement('button');
-        retry.type='button'; retry.className='btn'; retry.textContent='Retry folder setup';
-        retry.onclick=()=>setup('GET'); guide.append(retry);
-      }
-    }
-    await setup('GET');
+
   }
 
   function evidencePosition(quote, cues = []) {
@@ -144,55 +111,145 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     review = record;
     body.dataset.record='review/'+record.id;
     const locked = review.state==='approved';
-    body.innerHTML = `<h2>${escapeHtml(review.title)} · transcript review</h2><p>${modeLabel(review.mode)} · ${escapeHtml(review.state)}</p>
+    const points = Array.from(review.transcript);
+    const ordered = [...review.findings].sort((a,b)=>Number(a.status==='covered')-Number(b.status==='covered'));
+    body.innerHTML = `<div class="debrief">
+      <div class="eyebrow">Session debrief · ${escapeHtml(review.state)}</div>
+      <h1>${escapeHtml(review.title)}</h1>
+      <p class="muted">${modeLabel(review.mode)} · ${escapeHtml(review.filename)}</p>
       ${review.notice ? `<p role="status">${escapeHtml(review.notice)}</p>` : ''}
-      <details><summary>Transcript · ${escapeHtml(review.filename)}</summary><pre style="white-space:pre-wrap">${escapeHtml(review.transcript)}</pre></details>
-      ${review.findings.map(f=>`<fieldset class="group" data-index="${f.objective_index}" ${locked?'disabled':''}><legend>${escapeHtml(review.objectives[f.objective_index])}</legend>
-      <label>Coverage<select name="status">${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
-      <label>Evidence reasoning<textarea name="reason" maxlength="600">${escapeHtml(f.reason || '')}</textarea></label>
-      <label>Confidence (0–1)<input name="confidence" type="number" step="0.01" min="0" max="1" value="${f.confidence}"></label>
-      <div>${f.evidence.length?f.evidence.map(e=>`<blockquote>${escapeHtml(e.snippet)} <small>(${escapeHtml(evidencePosition(e,review.cues))}chars ${e.start}–${e.end})</small></blockquote>`).join(''):'No evidence found.'}</div>
-      ${locked?'':`<label><input type="checkbox" name="confirmed"> Confirm this finding</label><button type="button" data-attach>Attach selected transcript text</button><label>Evidence ranges, one start:end per line<textarea name="ranges" placeholder="0:35">${f.evidence.map(e=>e.start+':'+e.end).join('\n')}</textarea></label>`}</fieldset>`).join('')}
-      ${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save findings</button> <button class="btn primary" id="approve-review">Approve findings</button>'}`;
-    if(root.isConnected)restoreFields(body,mountedPage);
+      <div class="coverage-summary" aria-live="polite"></div>
+      <p>Check gaps first. This review won’t change group progress.</p>
+      ${ordered.map(f=>`<fieldset data-index="${f.objective_index}">
+        <legend>${escapeHtml(review.objectives[f.objective_index])}</legend>
+        <label>Coverage <select name="status" ${locked?'disabled':''}>${['covered','partial','not observed','unclear'].map(k=>`<option ${f.status===k?'selected':''}>${k}</option>`).join('')}</select></label>
+        <div data-quotes></div>
+        <textarea hidden name="evidence" ${locked?'readonly':''}>${escapeHtml(JSON.stringify(f.evidence))}</textarea>
+        ${locked?'':'<div data-matches></div>'}
+        <label>Reason or next step<textarea name="reason" maxlength="600" rows="2" ${locked?'readonly':''} placeholder="What should you revisit next time?">${escapeHtml(f.reason || '')}</textarea></label>
+        ${locked?'':'<button class="btn" data-find>Select a passage</button>'}
+      </fieldset>`).join('')}
+      ${locked?'<section class="transcript-card" data-next><h2>Next session</h2><ul></ul><button class="btn" data-copy-plan>Copy teaching plan</button></section>':''}
+      <details data-source><summary>Full transcript</summary>
+        <p data-help></p><pre tabindex="0" dir="auto"></pre>
+        ${locked?'':'<button class="btn" data-attach hidden>Use selected text</button>'}
+      </details>
+      <div class="review-actions">${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save draft</button> <button class="btn primary" id="approve-review">Approve debrief</button>'}</div>
+      </div>`;
+    if(root.isConnected) restoreFields(body,mountedPage);
     recordActions(record,"review",showReview);
-    const transcript = body.querySelector('pre');
-    // HTML parsing normalizes CRLF. Restore the stored text before computing offsets.
+    const fields = [...body.querySelectorAll("fieldset")];
+    const source = body.querySelector('[data-source]');
+    const transcript = source.querySelector('pre');
     transcript.textContent = review.transcript;
-    let selectedRange;
-    transcript.onmouseup = transcript.onkeyup = () => {
-      const selection = window.getSelection();
-      selectedRange = null;
-      if (!selection.rangeCount || selection.isCollapsed) return;
-      const range = selection.getRangeAt(0);
-      if (!transcript.contains(range.commonAncestorContainer)) return;
-      const prefix = range.cloneRange();
-      prefix.selectNodeContents(transcript);
-      prefix.setEnd(range.startContainer, range.startOffset);
-      const start = Array.from(prefix.toString()).length;
-      selectedRange = start + ':' + (start + Array.from(range.toString()).length);
-    };
-    body.querySelectorAll('[data-attach]').forEach(button => button.onclick = () => {
-      if (!selectedRange) { status.textContent = 'Select a passage in the transcript first.'; return; }
-      const field = button.closest('fieldset');
-      const ranges = field.querySelector('[name=ranges]');
-      ranges.value = [ranges.value, selectedRange].filter(Boolean).join('\n');
-      field.querySelector('[name=confirmed]').checked = false;
-    });
-    body.querySelectorAll('fieldset').forEach(field => field.oninput = event => {
-      if (event.target.name !== 'confirmed') field.querySelector('[name=confirmed]').checked = false;
-    });
-    async function save(approve) {
-      if (approve && body.querySelector('[name=confirmed]:not(:checked)')) throw new Error('Confirm each finding first.');
-      const findings = [...body.querySelectorAll('fieldset')].map(field=>{
-        const evidence=field.querySelector('[name=ranges]').value.split(/\n/).filter(s=>s.trim()).map(range=>{
-          if (!/^\d+:\d+$/.test(range.trim())) throw new Error('Enter each evidence range as start:end.');
-          const [start,end] = range.trim().split(':').map(Number);
-          return {start,end,snippet:Array.from(review.transcript).slice(start,end).join('')};
-        });
-        return {objective_index:Number(field.dataset.index),status:field.querySelector('select').value,
-          reason:field.querySelector('[name=reason]').value, confidence:Number(field.querySelector('[name=confidence]').value),evidence};
+    const quotes = field=>JSON.parse(field.querySelector('[name=evidence]').value);
+    const suggestions = {};
+    function summary(){
+      const count = key=>fields.filter(field=>field.querySelector('select').value===key).length;
+      body.querySelector('.coverage-summary').textContent =
+        `${count('covered')} covered  ·  ${count('partial')} partial  ·  ${count('not observed')} not observed  ·  ${count('unclear')} unclear`;
+    }
+    function renderQuotes(field){
+      const attached = quotes(field);
+      const matches = (suggestions[field.dataset.index]||[]).filter(m=>!attached.some(q=>q.start===m.start&&q.end===m.end));
+      function card(q,i,proposed){
+        const context = points.slice(Math.max(0,q.start-100),q.start).join('');
+        const after = points.slice(q.end,q.end+100).join('');
+        return `<blockquote><span dir="auto">${escapeHtml(evidencePosition(q,review.cues))}${escapeHtml(q.snippet)}</span>
+          <details><summary>Read in context</summary><div dir="auto">${escapeHtml(context)}<mark>${escapeHtml(q.snippet)}</mark>${escapeHtml(after)}</div></details>
+          ${locked?'':`<button class="btn" ${proposed?'data-use':'data-remove'}="${i}">${proposed?'Use quote':'Remove quote'}</button>`}</blockquote>`;
+      }
+      field.querySelector('[data-quotes]').innerHTML = attached.map((q,i)=>card(q,i,false)).join('')||'<p class="muted">No evidence attached.</p>';
+      if(locked)return;
+      field.querySelector('[data-matches]').innerHTML = matches.length?'<strong>Possible matches · check before using</strong>'+matches.map((q,i)=>card(q,i,true)).join(''):'';
+      field.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>attach(field,matches[b.dataset.use]));
+      field.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{
+        attached.splice(Number(b.dataset.remove),1);
+        field.querySelector('[name=evidence]').value=JSON.stringify(attached);
+        renderQuotes(field);
       });
+    }
+    function attach(field,q){
+      const items = quotes(field);
+      if(items.length>=10){status.textContent='Up to ten quotes per objective.';return;}
+      if(!items.some(x=>x.start===q.start&&x.end===q.end))items.push(q);
+      field.querySelector('[name=evidence]').value=JSON.stringify(items);
+      renderQuotes(field);
+    }
+    summary();
+    if(locked){
+      const plan=body.querySelector('[data-next]');
+      const steps=ordered.filter(f=>f.status!=='covered').map(f=>{
+        const action={'partial':'Revisit','not observed':'Check coverage','unclear':'Verify'}[f.status];
+        const step=action+' · '+review.objectives[f.objective_index]+(f.reason?' — '+f.reason:'');
+        const item=document.createElement('li');
+        item.textContent=step;
+        plan.querySelector('ul').append(item);
+        return step;
+      });
+      plan.hidden=!steps.length;
+      const copy=plan.querySelector('button');
+      copy.onclick=()=>perform('Could not copy the plan',async()=>{
+        await navigator.clipboard.writeText(steps.join('\n'));
+        copy.textContent='Copied';
+      });
+    }
+    let target;
+    for(const field of fields){
+      renderQuotes(field);
+      if(locked)continue;
+      field.querySelector('select').onchange=summary;
+      field.querySelector('[data-find]').onclick=()=>{
+        target=field;
+        source.open=true;
+        source.querySelector('[data-help]').textContent='Highlight evidence for “'+field.querySelector('legend').textContent+'”';
+        source.querySelector('[data-attach]').hidden=false;
+        window.getSelection().removeAllRanges();
+        source.scrollIntoView({block:'center'});
+      };
+    }
+    if(!locked){
+      if(fields.some(f=>!quotes(f).length)){
+        const waiting=fields.filter(f=>!quotes(f).length);
+        waiting.forEach(f=>f.querySelector('[data-matches]').textContent='Finding possible evidence…');
+        apiRequest('/reviews/'+record.id+'/suggestions').then(data=>{
+          if(review!==record)return;
+          Object.assign(suggestions,data);
+          waiting.forEach(renderQuotes);
+        }).catch(()=>waiting.forEach(f=>f.querySelector('[data-matches]').textContent='Search unavailable. Select a passage below.'));
+      }
+      source.querySelector('[data-attach]').onclick=()=>{
+        const selection=window.getSelection();
+        if(!selection.rangeCount || selection.isCollapsed || !transcript.contains(selection.getRangeAt(0).commonAncestorContainer)){
+          source.querySelector('[data-help]').textContent='Highlight a passage in the transcript first.';return;
+        }
+        const range=selection.getRangeAt(0);
+        const prefix=range.cloneRange();
+        prefix.selectNodeContents(transcript);
+        prefix.setEnd(range.startContainer,range.startOffset);
+        const start=Array.from(prefix.toString()).length;
+        const end=start+Array.from(range.toString()).length;
+        if(end-start>2000 || !range.toString().trim()){
+          source.querySelector('[data-help]').textContent='Select 1–2,000 characters of evidence.';return;
+        }
+        attach(target,{start,end,snippet:points.slice(start,end).join('')});
+        source.open=false;
+        target.scrollIntoView({block:'center'});
+      };
+    }
+    async function save(approve) {
+      const findings=fields.map(field=>{
+        const objective_index=Number(field.dataset.index);
+        const original=review.findings.find(f=>f.objective_index===objective_index);
+        const evidence=quotes(field);
+        const status=field.querySelector('select').value;
+        if(['covered','partial'].includes(status)&&!evidence.length){
+          field.scrollIntoView({block:'center'});
+          throw new Error('Attach a quote for “'+review.objectives[objective_index]+'” or change its coverage.');
+        }
+        return {objective_index,status,reason:field.querySelector('[name=reason]').value,
+          confidence:original.status===status?original.confidence:0,evidence};
+      }).sort((a,b)=>a.objective_index-b.objective_index);
       const saved=await reviewApi.save(review.id,findings);
       showReview(approve ? await reviewApi.approve(saved.id,saved.findings) : saved);
       if (approve) workflowTiming.finish('Transcript review', createdTime(review));

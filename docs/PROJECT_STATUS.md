@@ -1,10 +1,8 @@
-# Instructor platform update
-
-Account mode uses PostgreSQL with pgvector. SQLite remains the offline demo. Read [the new setup and limitations](PLATFORM.md) before using the older local workflow notes.
-
 # TeachFlow project status
 
-**3 December 2026 · Ready to rehearse the single-instructor localhost demo.** The synthetic instructor workflow passes on FastAPI and SQLite, from course setup through a cited assistant answer. The current verification results are in [the test report](TEST_REPORT.md). The demo uses recorded responses. Live AI output quality remains unverified.
+TeachFlow requires instructor sign-in, PostgreSQL and pgvector. See [setup and limitations](PLATFORM.md).
+
+
 
 | Instructor capability | What has been verified |
 | --- | --- |
@@ -13,13 +11,13 @@ Account mode uses PostgreSQL with pgvector. SQLite remains the offline demo. Rea
 | Citations | Each cited material must resolve to at least one passage. The editor lets the instructor choose the passage. Session details display every cited material with its available locators. |
 | Dashboard and progress | Dashboard, keyboard-accessible session list, group targets and prerequisite reminders use saved course data. Changing group changes the progress and missing prerequisites. |
 | Approvals and review | The queue opens draft roadmaps, transcript findings and follow-up packages. Findings have checked evidence offsets or an explicit absence of evidence. Four individual approvals finish a package. The queue count and timestamped history reflect saved decisions. |
-| Assistant | Local retrieval uses the approved plan, material chunks and the selected group's facts. Responses carry references. With no provider, the UI identifies the unavailable answer and shows the retrieved sources. |
+| Assistant | The assistant can retrieve material across the signed-in instructor’s courses and propose changes for review. |
 
 Suggestions replaced Tracker and Scout. Instructors save public interests across courses, generate proposals for a selected course, and approve or dismiss them.
 
-The next instructor step is the [manual rehearsal](DEMO_WALKTHROUGH.md), including clipboard use and accessibility on the presentation machine. A live quality evaluation requires separate provider and budget approval. Optional assessments, richer history and folder synchronization belong to the later scope. [Approved scope](product/MVP_SCOPE.md) · [Decisions](DECISIONS.md) · [Current test report](TEST_REPORT.md)
+Session debriefs accept notes or transcript files. Instructors can inspect exact excerpts, correct coverage and copy a next-session plan after approval.
 
-The entries below describe earlier revisions. Use the table above for the current local demo.
+The entries below describe earlier revisions.
 
 ## Historical audit · 21–22 November 2026
 

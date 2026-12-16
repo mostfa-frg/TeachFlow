@@ -84,7 +84,11 @@ def test_old_material_exports_are_indexed_once(client, monkeypatch, tmp_path):
     ).raise_for_status()
     dependency = app.dependency_overrides[get_db]()
     db = next(dependency)
+    from app.import_sqlite import recover_exports
+
     db.execute(delete(MaterialChunk))
+    recover_exports(db, tmp_path / "materials")
+    recover_exports(db, tmp_path / "materials")
     db.commit()
     dependency.close()
     refs = client.get(path).json()[0]["chunks"]

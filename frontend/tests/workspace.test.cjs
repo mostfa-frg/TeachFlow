@@ -11,18 +11,15 @@ function load(name, globals = {}) {
   return context;
 }
 
-test('the API client signals recorded responses and sends distinct generation keys without a DOM', async () => {
+test('the API client sends distinct generation keys without a DOM', async () => {
   const requests = [];
   const context = load('api', {EventTarget, Event, fetch: async (url, options) => {
     requests.push({url, options});
-    return new Response(JSON.stringify({id:'draft'}), {headers:{'X-TeachFlow-Demo':'recorded'}});
+    return new Response(JSON.stringify({id:'draft'}));
   }});
-  const client = vm.runInContext('({roadmapApi, apiEvents})', context);
-  let recorded = false;
-  client.apiEvents.addEventListener('recorded-demo', () => { recorded = true; });
+  const client = vm.runInContext('({roadmapApi})', context);
   await client.roadmapApi.generate('course', 'attempt-one');
   await client.roadmapApi.generate('course', 'attempt-two');
-  assert.equal(recorded, true);
   assert.deepEqual(requests.map(r => r.url), Array(2).fill('/api/v1/courses/course/roadmaps/generate'));
   assert.deepEqual(requests.map(r => r.options.headers['Idempotency-Key']), ['attempt-one','attempt-two']);
 });

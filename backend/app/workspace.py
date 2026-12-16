@@ -102,6 +102,7 @@ def group_overview(db, group_id):
                 stable_id=s.stable_id,
                 title=s.title,
                 state=state,
+                completed_objective_indexes=row.completed_objective_indexes if row else [],
                 target_date=target,
                 scheduled=scheduled,
             )

@@ -77,3 +77,15 @@ def test_bilingual_search(monkeypatch, tmp_path):
             results.append((expected, actual))
         print(results)
         assert all(expected in actual for expected, actual in results)
+
+
+@pytest.mark.skipif(
+    os.getenv("TF_TEST_MODELS") != "1",
+    reason="Requires local multilingual retrieval models",
+)
+def test_cross_language_debrief():
+    from app.evidence import suggest
+
+    transcript = "A database index speeds up queries by reducing the number of records scanned. Baking bread requires flour and water. The ocean contains salt."
+    hits = suggest(transcript, [], {0: "كيف يمكن تسريع استعلامات قاعدة البيانات؟"})
+    assert hits[0][0]["snippet"].startswith("A database index")

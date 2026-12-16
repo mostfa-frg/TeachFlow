@@ -16,6 +16,38 @@ from app.db import Base, SessionLocal, hosted, material_directory, principal
 from app.search_index import index_passages
 
 
+def recover_exports(db, directory):
+    """Restore missing chunks inside the import transaction before building vectors."""
+    from app.ingestion import document_chunks
+
+    for material in db.scalars(
+        select(models.Material).where(
+            models.Material.extracted_name.is_not(None), ~models.Material.chunks.any()
+        )
+    ):
+        name = material.extracted_name
+        path = directory / name
+        if (
+            not name
+            or Path(name).name != name
+            or path.is_symlink()
+            or not path.is_file()
+        ):
+            continue
+        for index, (locator, passage) in enumerate(
+            document_chunks(path.read_text("utf-8"), ".txt")
+        ):
+            db.execute(
+                models.MaterialChunk.__table__.insert().values(
+                    material_id=material.id,
+                    position=index,
+                    locator=locator,
+                    text=passage,
+                )
+            )
+    db.flush()
+
+
 def run(source, uid):
     if not hosted:
         raise RuntimeError("Target must be PostgreSQL.")
@@ -73,6 +105,7 @@ def run(source, uid):
                     ):
                         values["status"] = "interrupted"
                     db.execute(table.insert().values(**values))
+            recover_exports(db, directory)
             for batch in db.scalars(
                 select(models.MaterialChunk).execution_options(yield_per=32)
             ).partitions():

@@ -1,5 +1,3 @@
-const apiEvents = new EventTarget();
-
 async function apiRequest(path, options = {}) {
   let response;
   try {
@@ -14,11 +12,6 @@ async function apiRequest(path, options = {}) {
   } catch (cause) {
     if (options.signal?.aborted) throw new Error('The wait timed out. Retry to reconnect to the saved job.');
     throw new Error('The browser could not reach TeachFlow. Check that the local server is running, then retry.', {cause});
-  }
-  if (response.headers.get('X-TeachFlow-Demo') === 'recorded') {
-    const event = new Event('recorded-demo');
-    event.offlineOutline = response.headers.get('X-TeachFlow-Roadmap') === 'offline-outline';
-    apiEvents.dispatchEvent(event);
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
@@ -95,7 +88,6 @@ const groupApi = {
   },
   remove: (course, group) => apiRequest(`/courses/${course}/groups/${group}`, {method:'DELETE'}),
   overview: id => apiRequest(`/groups/${id}/overview`),
-  savedProgress: id => apiRequest(`/groups/${id}/progress`),
   progress: (group, session, value) => jsonRequest(`/groups/${group}/sessions/${session}/progress`, 'PUT', value)
 };
 

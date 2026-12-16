@@ -19,7 +19,7 @@ Open http://127.0.0.1:8000. Choose Create account, use the private TEACHFLOW_INV
 
 The setup script refuses to overwrite .env. For an existing installation, back up .env first. Merge the new entries from .env.example, choose a strong URL-safe POSTGRES_PASSWORD and put that same password in DATABASE_URL instead of CHANGE_ME. Set a separate random TEACHFLOW_INVITE and use the two paths printed by the model installer. Existing database volumes retain the password from their initial creation. Configure a supported LLM in .env for generated responses. Retrieval works without a provider. Blank model paths enable a lighter lexical mode. Restart and run `python -m app.reindex` from backend after changing embedding weights. Keep model folders immutable during service.
 
-The original SQLite walkthrough still runs via `python scripts/demo_walkthrough.py --empty --serve`. SQLite is unauthenticated. Never serve it outside localhost. For PostgreSQL, startup provisions the registry and extension. Registration creates the instructor schema. The older Alembic chain targets SQLite. Do not run it against PostgreSQL.
+PostgreSQL startup provisions the registry and extension. Registration creates the instructor schema. The older Alembic chain targets SQLite. Do not run it against PostgreSQL.
 
 ## Import an existing workspace
 
@@ -43,16 +43,23 @@ The command opens SQLite read-only, copies rows and material files, and rebuilds
 
 ## Validation and next steps
 
-Run the default suite with DATABASE_URL set to sqlite:// and model variables blank. For integration tests use a disposable PostgreSQL database with pgvector, never a live installation. Tests create accounts and leave fixtures in the disposable database.
+Run the default suite with TF_TEST_PG and TF_TEST_MODELS unset. For integration tests use a disposable PostgreSQL database with pgvector, never a live installation. Tests create accounts and leave fixtures in the disposable database.
 
 ```powershell
 python -m pip install -r requirements-dev.txt
 node --test frontend/tests/*.cjs
 $env:TF_TEST_PG="1"
 python -m pytest backend/tests/test_platform.py
+python -m playwright install chromium
+$env:TF_TEST_BROWSER="1"
+python -m pytest backend/tests/test_browser.py
 $env:TF_TEST_MODELS="1"
 python -m pytest backend/tests/test_model_retrieval.py -s
 ```
+
+Run the browser test from the repository root. It starts a temporary loopback server and supplies deterministic generation responses. It exercises two instructor accounts, creates disposable records and does not contact a live LLM. Set TEACHFLOW_CHROMIUM to use a specific executable.
+
+Debrief suggestions search the full text for lexical matches and use up to 160 passages for optional multilingual embedding search. Local reranking narrows the candidates. A match can be irrelevant, especially for a missing topic. Suggested passages do not become evidence until selected.
 
 Before public deployment, prioritize versioned schema upgrades, least-privilege database roles, verified invites and account recovery, shared rate limits, HTTPS with TF_LOCAL_HTTP removed, sandboxed document workers, retention rules and backups. Expand the four synthetic queries into a labeled bilingual course benchmark with distractors, answerability checks, recall at 5 and latency reporting.
 

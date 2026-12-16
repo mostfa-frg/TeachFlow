@@ -9,7 +9,7 @@ from time import monotonic
 
 def recognize(path, number):
     proc = subprocess.run(
-        [sys.executable, "-m", "app.ocr", str(path), str(number)],
+        [sys.executable, os.path.abspath(__file__), str(path), str(number)],
         capture_output=True,
         timeout=12,
         check=True,

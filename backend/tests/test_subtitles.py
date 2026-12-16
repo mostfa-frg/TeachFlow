@@ -1,0 +1,92 @@
+import pytest
+
+from app.api.v1 import router
+from test_graph import setup_graph
+from test_reviews import Manual
+
+
+@pytest.fixture
+def transcript_route(client, monkeypatch):
+    course, _, version = setup_graph(client, monkeypatch)
+    session = client.post(f"/api/v1/roadmaps/{version}/approve").json()["sessions"][0][
+        "id"
+    ]
+    group = client.post(
+        f"/api/v1/courses/{course}/groups", json={"name": "Saturday"}
+    ).json()["id"]
+    monkeypatch.setattr(router, "roadmap_generator", Manual())
+    return f"/api/v1/groups/{group}/sessions/{session}/reviews", group, session, course
+
+
+@pytest.mark.parametrize(
+    ("extension", "subtitle", "start"),
+    [
+        (
+            "vtt",
+            "WEBVTT\n\nintro\n00:01.000 --> 00:04.000 align:start\nشرح Functions\n",
+            "00:01.000",
+        ),
+        (
+            "srt",
+            "1\r\n00:00:01,000 --> 00:00:04,000\r\nشرح Functions\r\n",
+            "00:00:01,000",
+        ),
+    ],
+)
+def test_upload_and_review_timestamp_offsets(
+    client, transcript_route, extension, subtitle, start, monkeypatch
+):
+    calls = []
+
+    class SubtitleProvider:
+        async def generate_structured(self, context, schema, instructions):
+            calls.append(schema.__name__)
+            if schema.__name__ == "GeneratedCoverage":
+                return {
+                    "findings": [
+                        dict(
+                            objective_index=i,
+                            status="unclear",
+                            confidence=0,
+                            reason="No objective was demonstrated.",
+                            evidence=[],
+                        )
+                        for i in range(len(context["objectives"]))
+                    ]
+                }
+            return dict.fromkeys(schema.model_fields, "Practice functions")
+
+    monkeypatch.setattr(router, "roadmap_generator", SubtitleProvider())
+    url, _, _, _ = transcript_route
+    response = client.post(url, files={"file": (f"lesson.{extension}", subtitle)})
+    assert response.status_code == 201, response.text
+    review = response.json()
+    assert review["transcript"] == subtitle and len(review["cues"]) == 1
+    cue = review["cues"][0]
+    assert cue["start_time"] == start
+    assert subtitle[cue["start"] : cue["end"]] == "شرح Functions"
+    review_url = "/api/v1/reviews/" + review["id"]
+    assert client.get(review_url).json()["cues"] == [cue]
+    client.post(
+        review_url + "/approve", json={"findings": review["findings"]}
+    ).raise_for_status()
+    assert client.post(review_url + "/package").json()["mode"] == "ai"
+    assert calls == ["GeneratedCoverage", "PackageDraft"]
+    assert (
+        client.post(
+            url, files={"file": (f"invalid.{extension}", "just text")}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            url, files={"file": (f"large.{extension}", b"a" * 100_001)}
+        ).status_code
+        == 413
+    )
+
+
+def test_folder_access_removed(client, transcript_route):
+    assert (
+        client.get("/api/v1/groups/x/sessions/y/transcript-folder").status_code == 404
+    )

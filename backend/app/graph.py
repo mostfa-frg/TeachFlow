@@ -161,8 +161,8 @@ def as_proposal(version):
     )
 
 
-def preserve_legacy_fields(proposal, previous):
-    """An older editor only sends primary topics and topic-level dependencies."""
+def preserve_omitted_fields(proposal, previous):
+    """Keep secondary topics, citations and typed links when an edit omits them."""
     old_sessions = {s.id: s for s in previous.sessions}
     valid_topics = {t.id for t in proposal.topics}
     for s in proposal.sessions:

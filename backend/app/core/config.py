@@ -12,7 +12,7 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 @dataclass(frozen=True)
 class Settings:
     database_url: str = os.getenv(
-        "DATABASE_URL", "sqlite:///./data/teachflow.db"
+        "DATABASE_URL", "postgresql+psycopg://postgres@127.0.0.1:5432/teachflow"
     )
     data_dir: Path = Path(os.getenv("TEACHFLOW_DATA_DIR", "./data"))
     max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))

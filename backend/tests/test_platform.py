@@ -78,6 +78,9 @@ def test_instructor_boundary_vector_search_and_handoff(monkeypatch, tmp_path):
             + "/progress",
             json={"state": "completed"},
         ).raise_for_status()
+        overview = a.get(f"/api/v1/groups/{gid}/overview").raise_for_status().json()
+        assert overview["sessions"][0]["state"] == "completed"
+        assert "completed_objective_indexes" in overview["sessions"][0]
         a.post(
             root + "/materials",
             files={"file": ("cars.txt", "Automobile", "text/plain")},
@@ -174,6 +177,7 @@ def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
                 course_id=cid,
                 filename="file.txt",
                 storage_name="file.txt",
+                extracted_name="extracted.txt",
                 size_bytes=5,
                 status="processed",
             )
@@ -181,6 +185,7 @@ def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
     source.dispose()
     (tmp_path / "materials").mkdir()
     (tmp_path / "materials" / "file.txt").write_text("hello")
+    (tmp_path / "materials" / "extracted.txt").write_text("hello")
     before = path.read_bytes()
     with TestClient(app, base_url="https://testserver") as c:
         c.headers["X-TeachFlow"] = "account"
@@ -195,6 +200,8 @@ def test_import_is_read_only_and_refuses_nonempty(tmp_path, monkeypatch):
         c.headers["X-TeachFlow"] = uid
         import_sqlite.run(path, UUID(uid))
         assert c.get("/api/v1/courses/" + cid).json()["name"] == "Existing course"
+        chunks = c.get(f"/api/v1/courses/{cid}/materials").json()[0]["chunks"]
+        assert len(chunks) == 1 and chunks[0]["locator"] == "Chars 0–5"
         with pytest.raises(ValueError, match="empty"):
             import_sqlite.run(path, UUID(uid))
         assert path.read_bytes() == before

@@ -1,8 +1,10 @@
-# Instructor platform update
+# Instructor platform verification
 
-The SQLite suite passed 95 tests. Both PostgreSQL integration tests passed separately. The local E5 and mMARCO test ranked the expected material first on four synthetic queries. The LLM was stubbed. All 22 frontend tests passed. Chromium exercised registration, onboarding and offline chat. See [test commands and limits](PLATFORM.md).
+The default suite passed 98 backend tests and 22 frontend tests. All five opt-in tests passed separately on disposable PostgreSQL with pgvector. They cover isolation and handoff, read-only import, Chromium workflows and two local retrieval evaluations. The four material queries and one cross-language transcript query are smoke checks. They do not measure general accuracy.
 
-# Instructor workflow verification
+Chromium used deterministic AI responses. The two-account flow covered registration, onboarding, CSV schedule import, materials, roadmap editing and approval, interests, chat, a transcript upload, pasted notes, evidence edits, debrief approval, follow-up approvals, handoff, mobile layout, logout and sign-in. Live generation and external search services remain unverified. See [test commands](PLATFORM.md).
+
+## Historical verification
 
 4 December 2026 · Branch `instructor-workflow-updates`, second pass from `0567288`.
 

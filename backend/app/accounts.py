@@ -120,13 +120,7 @@ async def gate(request, call_next):
             return RedirectResponse("/account")
     token = principal.set(user)
     try:
-        if path == "/" and user:
-            page = (web / "index.html").read_text("utf-8")
-            response = HTMLResponse(
-                page.replace("<body>", '<body data-owner="' + user["id"] + '">')
-            )
-        else:
-            response = await call_next(request)
+        response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Frame-Options"] = "DENY"
         return response
@@ -219,3 +213,9 @@ def authenticate(request: Request, response: Response, payload: Credentials):
         max_age=43200,
     )
     return {"id": str(uid)}
+
+@router.get("/",include_in_schema=False)
+def workspace():
+    owner=(principal.get() or {}).get("id","")
+    page=(web/"index.html").read_text("utf-8")
+    return HTMLResponse(page.replace("<body>", '<body data-owner="'+owner+'">'))

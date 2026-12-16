@@ -1,15 +1,15 @@
 # Local development
 
-Use the [README](../README.md) to install and start the application. The supported presentation configuration is one FastAPI process bound to 127.0.0.1 with a SQLite database. The browser and API use the same origin. The [fixture runner](../scripts/demo_walkthrough.py) starts an isolated instance and overrides the generator only in that process.
+Follow [platform setup](PLATFORM.md) to run the authenticated PostgreSQL app. The browser and API use the same origin.
 
 ## Configuration
 
 | Setting | Local behavior |
 | --- | --- |
-| DATABASE_URL | Defaults to `sqlite:///./data/teachflow.db`, relative to the server working directory. Run migration and server from `backend/`. |
+| DATABASE_URL | PostgreSQL with pgvector. Use the connection string from platform setup. |
 | TEACHFLOW_DATA_DIR | Defaults to `./data`. Original files and text exports are stored in its materials directory. |
 | MAX_UPLOAD_BYTES | Default material limit is 10 MiB. Calendar previews accept up to 512,000 bytes, transcripts up to 100,000 bytes. |
-| LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_API_STYLE | Existing provider adapter settings. Leave credentials unset for the offline and manual flows. |
+| LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_API_STYLE | Existing provider adapter settings. Leave credentials unset for the manual review. |
 | LLM_TIMEOUT_SECONDS | Default request timeout is 60 seconds. |
 | TEACHFLOW_CHROMIUM | Optional path to a Chromium executable for the browser checks. |
 
@@ -26,9 +26,9 @@ Interactive request/response schemas are at `/docs`. Health endpoints are `/heal
 | Roadmaps | POST `/courses/{course}/roadmaps/generate` with Idempotency-Key. GET `/courses/{course}/roadmaps` for versions. GET `/courses/{course}/roadmaps/approved`. POST `/courses/{course}/roadmaps/draft-from-approved`. |
 | Draft and history | GET/PUT `/roadmaps/{version}`; POST `/roadmaps/{version}/approve`; GET `/roadmaps/{old}/diff/{new}` |
 | Progress | PUT `/groups/{group}/sessions/{session}/progress` or `/benchmark`; GET `/groups/{group}/progress` or `/overview`. A null target clears the explicit date. |
-| Reviews | GET/POST multipart `/groups/{group}/sessions/{session}/reviews`; GET/PUT `/reviews/{id}`; POST `/reviews/{id}/approve` |
+| Reviews | GET/POST multipart `/groups/{group}/sessions/{session}/reviews`; GET/PUT `/reviews/{id}`, GET `/reviews/{id}/suggestions`; POST `/reviews/{id}/approve` |
 | Packages | POST `/reviews/{id}/package`; GET `/packages/{id}`; PUT `/packages/{id}/items/{item}` with text and approve |
-| Instructor workspace | GET `/courses/{course}/approvals` and `/history`; POST `/courses/{course}/assistant` with group_id and question |
+| Instructor workspace | GET `/courses/{course}/approvals` and `/history`; POST `/assistant` with a question |
 
 ### Frontend modules
 
@@ -53,46 +53,19 @@ Saturday group,Saturday,10:00,60,2026-11-28
 
 Use an English weekday, a 24-hour wall-clock time and an ISO date. ICS supports timed VEVENTs with SUMMARY, DTSTART, DTEND, and basic weekly RRULE with optional BYDAY. Check the displayed wall-clock time and date. Unsupported recurrence rules produce preview errors. Direct group entry is always available.
 
-UTF-8 TXT, Markdown, PY, JS, TS, JAVA and JSON, and text-based PDFs, produce chunks with source locations. Source code is read as text. Export Office documents and scanned PDFs to readable text. Legacy exports use character offsets when original page boundaries are unavailable. Generation is bounded to 30 materials, 20,000 characters per material and 100,000 total source characters. The proposal carries warnings for omissions and sessions lacking source citations. For a session that cites materials, every listed source must resolve to a chunk in the course. A legacy material-only reference resolves automatically when exactly one passage is available. For an ambiguous source, an editor PUT returns 422 until the instructor selects a passage. A chunk from a different material cannot satisfy that requirement. The detail panel lists the filename and selected locations for every cited file.
+UTF-8 TXT, Markdown, PY, JS, TS, JAVA and JSON, and text-based PDFs, produce chunks with source locations. Source code is read as text. Export Office documents to readable text. Legacy exports use character offsets when original page boundaries are unavailable. Generation is bounded to 30 materials, 20,000 characters per material and 100,000 total source characters. The proposal carries warnings for omissions and sessions lacking source citations. For a session that cites materials, every listed source must resolve to a chunk in the course. A legacy material-only reference resolves automatically when exactly one passage is available. For an ambiguous source, an editor PUT returns 422 until the instructor selects a passage. A chunk from a different material cannot satisfy that requirement. The detail panel lists the filename and selected locations for every cited file.
 
-An unsupported Office file returns material status `unsupported` and instructions to export to text or text-based PDF. The browser also explains the conversion at file selection. A PDF with no extractable text returns `empty` and requests a text export. No OCR is performed.
+An unsupported Office file returns material status `unsupported` and instructions to export to text or text-based PDF. The browser also explains the conversion at file selection. A PDF with no extractable text returns `empty` and requests a text export. Sparse PDF pages and images use Tesseract when available.
 
 ### Review and assistant contracts
 
 Evidence offsets are zero-based Unicode code points with an exclusive end. Each objective receives one finding. Covered and partial findings require matching transcript text. Review and package editors identify manual drafts when AI is unavailable. The package uses the approved review, and each of its four items has an individual approval state.
 
-The Assistant uses local keyword matching over material chunks, approved sessions/links and the selected group's facts. Its response contains a status, answer and reference list. The generated answer uses validated excerpts so its passages can be checked against their sources. An unsupported quotation produces an insufficient-evidence response. There are no assistant write tools.
+The assistant searches across the signed-in instructor’s workspace. See [retrieval and proposal boundaries](PLATFORM.md).
 
 ## Reproduce verification
 
-From the repository root, after activating the environment and installing Chromium for Playwright, run the following commands.
-
-```sh
-python -m pytest -q
-node --test frontend/tests/roadmap-layout.test.cjs frontend/tests/session-graph.test.cjs frontend/tests/workspace.test.cjs
-python scripts/demo_walkthrough.py --browser
-```
-
-On 24 November 2026 these commands passed 54 backend tests, 20 frontend tests and the full HTTP/browser walkthrough on port 8000. The independent graph refresh check and migration commands are in the [test report](TEST_REPORT.md). Live AI output quality remains unverified.
-
-## Local transcript inbox
-
-Set `TRANSCRIPT_WATCH_DIR` to an existing local folder to enable polling.
-
-The transcript review upload endpoint accepts UTF-8 TXT, MD, VTT and SRT up to
-100 KB. VTT and SRT preserve the original body and expose cue ranges and
-timestamps in review detail. Uploaded TXT, MD, VTT and SRT transcripts are sent to the configured provider for live analysis. Follow-up generation sends the approved findings.
-
-For automatic imports, open **Session transcripts** on an approved session.
-After setting the inbox path in the repository-root `.env`, restart TeachFlow.
-Under **Automatic folder import**, select **Create session folder**, then **Copy folder path**.
-Set that folder as the destination for your transcription app’s exports.
-Select **Refresh reviews** to see newly imported drafts. The server checks
-every three seconds and imports stable copies into Approvals as manual review
-drafts. Original files stay in place. Each group's session deduplicates unchanged
-content across restarts. Use the new session folder if the approved roadmap is
-replaced. Folder polling and manual follow-up drafts run locally. Asking for live course-context assistance or suggestions can send approved review evidence, including evidence from folder imports, to the configured provider. Check the local
-server log for export errors or invalid session folders.
+See [verification](../README.md#verification-and-reference) and [integration tests](PLATFORM.md).
 
 ## Suggestions and instructor interests
 

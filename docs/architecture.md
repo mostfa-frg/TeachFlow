@@ -1,6 +1,6 @@
 # Architecture
 
-TeachFlow is a single FastAPI modular monolith. The browser prototype is served by FastAPI and communicates with versioned JSON endpoints. API handlers validate requests and coordinate persistence and application services; document extraction and roadmap generation live behind replaceable service interfaces. SQLAlchemy 2.x uses synchronous sessions through FastAPI dependency injection. Alembic owns schema changes. Storage is currently SQLite only. PostgreSQL is a future plan. Course text, transcripts and questions are sent to the configured LLM provider for live generation.
+FastAPI serves the instructor interface and versioned JSON endpoints. SQLAlchemy sessions select the signed-in instructor’s PostgreSQL schema. The shared registry stores accounts, logins and handoff offers. See [workspace isolation, pgvector and configuration](PLATFORM.md).
 
 ## Roadmap workflow
 
@@ -10,10 +10,10 @@ TeachFlow is a single FastAPI modular monolith. The browser prototype is served 
 4. Review with `GET /api/v1/roadmaps/{roadmap_id}` and optionally replace a draft with a validated edit using `PUT`.
 5. Explicitly activate the draft with `POST /api/v1/roadmaps/{roadmap_id}/approve`. Approval supersedes the former approved version in a database transaction.
 
-The assistant can request a bounded read-only tool. The server controls its execution and treats material, conversation history, memory and tool output as untrusted. Instructors approve changes before they affect a course. Missing provider configuration fails clearly instead of synthesizing a roadmap. A request idempotency key prevents duplicate versions when a caller safely retries.
+The workspace assistant uses authorized course records and retrieves relevant source excerpts. Transcript debriefs match objective text against sentences or timed subtitle cues. Suggested evidence requires instructor selection. The server validates saved excerpts against the original text.
 
-The course-setup wizard now calls the API for course/group persistence, material uploads, generation, draft editing, and approval. Existing sample-course exploration and some non-core dashboard/navigation behavior remain browser-local.
+The course wizard persists courses, groups, materials and proposals through the API. Approval activates a roadmap. A debrief has its own approval state and never updates progress automatically.
 
 ## Deployment boundary
 
-The service has no instructor authentication yet. Treat it as local development software only; add identity and per-instructor authorization before exposing course or material data to a network. There is no student-facing interface, Frappe LMS dependency, task queue, Redis, or microservice boundary.
+Instructor accounts require an invite. Review the [deployment limits](PLATFORM.md) before exposing the service beyond localhost.

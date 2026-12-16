@@ -1,6 +1,6 @@
 const chatStorage = 'teachflow.instructor.chats.v1'+(workspaceOwner||'');
 let chatHistory;
-try { chatHistory = JSON.parse((workspaceOwner?sessionStorage:localStorage).getItem(chatStorage)) || []; }
+try { chatHistory = JSON.parse(sessionStorage.getItem(chatStorage)) || []; }
 catch { chatHistory = []; }
 if (!Array.isArray(chatHistory)) chatHistory = [];
 const pendingChats = new Set();
@@ -10,7 +10,7 @@ function mountAssistant(root, courses, escapeHtml, reportFailure, previewEdit, e
   context = 'general';
   const matching = () => chatHistory;
   function save() {
-    try { (workspaceOwner?sessionStorage:localStorage).setItem(chatStorage, JSON.stringify(chatHistory)); }
+    try { sessionStorage.setItem(chatStorage, JSON.stringify(chatHistory)); }
     catch { reportFailure('Chat history could not be saved', new Error('Browser storage is full or unavailable.')); }
   }
   function newChat() {

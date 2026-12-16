@@ -5,8 +5,8 @@ async function hydrateApiCourse(raw){
     roadmapApi.approved(raw.id).catch(error=>{if(error.status===404)return null;throw error}),
     courseApi.history(raw.id), courseApi.approvals(raw.id),
     Promise.all(groups.map(async g=>{
-      const [overview,progress]=await Promise.all([groupApi.overview(g.id),groupApi.savedProgress(g.id)]);
-      return {id:g.id,overview,progress};
+      const overview=await groupApi.overview(g.id);
+      return {id:g.id,overview,progress:overview.sessions};
     })), apiRequest('/courses/'+raw.id+'/updates')
   ]);
   const overview=Object.fromEntries(groupFacts.map(g=>[g.id,g.overview]));
@@ -25,7 +25,7 @@ async function hydrateApiCourse(raw){
       if(row.state==='completed'||(session.objectives.length>0&&indexes.length>=session.objectives.length))progress[groupId].push(session.id);
     }
   }
-  return{history,approvals,suggestions,pendingCount:approvals.length,overview,id:raw.id,apiCourseId:raw.id,name:raw.name,description:raw.description||'',learnerLevel:raw.learner_level||'',learningGoals:(raw.learning_goals||[]).join('\n'),status:roadmap?'active':'setup',groups,materials:materials.map(m=>({apiId:m.id,id:m.id,courseId:raw.id,filename:m.filename,name:m.filename,mimeType:m.media_type,sizeBytes:m.size_bytes,status:m.status,chunks:m.chunks||[],errorMessage:m.error_message})),topics,edges,progress,goalProgress,version:roadmap?.version_number||null,apiRoadmapId:roadmap?.id||null,attention:null,localOnly:false};
+  return{history,approvals,suggestions,pendingCount:approvals.length,overview,id:raw.id,apiCourseId:raw.id,name:raw.name,description:raw.description||'',learnerLevel:raw.learner_level||'',learningGoals:(raw.learning_goals||[]).join('\n'),status:roadmap?'active':'setup',groups,materials:materials.map(m=>({apiId:m.id,id:m.id,courseId:raw.id,filename:m.filename,name:m.filename,mimeType:m.media_type,sizeBytes:m.size_bytes,status:m.status,chunks:m.chunks||[],errorMessage:m.error_message})),topics,edges,progress,goalProgress,version:roadmap?.version_number||null,apiRoadmapId:roadmap?.id||null,attention:null};
 }
 
 function coursePayload(draft) {
