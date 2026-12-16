@@ -223,4 +223,3 @@ function bindDictation(form,field,status,busy){
     else{panel.hidden=false;panel.querySelector('[data-enable]').focus();}
   };
 }
-

@@ -148,7 +148,11 @@ def retrieve(db, course_id, group, question):
     return [row for _, row in ranked[:10]]
 
 
-@router.post("/courses/{course_id}/assistant")
+def rate_limit_course(http: Request):
+    limit_chat(http)
+
+
+@router.post("/courses/{course_id}/assistant", dependencies=[Depends(rate_limit_course)])
 def answer(
     course_id: str,
     request: Question,
@@ -225,7 +229,9 @@ chat_lock = Lock()
 
 
 def limit_chat(http: Request):
-    address = http.client.host if http.client else "local"
+    from app.db import principal
+    address = (principal.get() or {}).get("id") or (http.client.host if http.client else "local")
+    address = ("auth" if http.url.path.startswith("/auth/") else "chat", address)
     with chat_lock:
         now = monotonic()
         for key in [key for key, (end, _) in client_windows.items() if end <= now]:

@@ -8,6 +8,8 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -32,6 +34,13 @@ active = set()
 class SourceOutline(BaseModel):
     outline: str = Field(min_length=1, max_length=1800)
     chunk_ids: list[str] = Field(min_length=1, max_length=16)
+
+
+class PlanningState(TypedDict, total=False):
+    inputs: dict
+    sources: dict
+    outlines: list
+    proposal: RoadmapProposal
 
 
 class Planner:
@@ -63,6 +72,20 @@ class Planner:
                 self.db.commit()
 
     async def generate(self, context):
+        graph = StateGraph(PlanningState)
+        graph.add_node("outline", self.outline)
+        graph.add_node("consolidate", self.consolidate)
+        graph.add_node("propose", self.propose)
+        graph.add_edge(START, "outline")
+        graph.add_conditional_edges("outline",
+            lambda state: "consolidate" if len(state["outlines"]) > 4 else "propose")
+        graph.add_edge("consolidate", "propose")
+        graph.add_edge("propose", END)
+        state = await graph.compile().ainvoke({"inputs": context})
+        return state["proposal"]
+
+    async def outline(self, state):
+        context = state["inputs"]
         groups = {}
         for chunk in context["chunks"]:
             groups.setdefault(chunk["material_id"], []).append(chunk)
@@ -86,6 +109,10 @@ class Planner:
                 self.job.checkpoints = {**self.job.checkpoints, key:outline}
                 self.db.commit()
             outlines.append(outline)
+        return {"sources": sources, "outlines": outlines}
+
+    async def consolidate(self, state):
+        sources, outlines = state["sources"], state["outlines"]
         level = 0
         while len(outlines) > 4:
             level += 1
@@ -112,6 +139,10 @@ class Planner:
                     self.db.commit()
                 reduced.append(summary)
             outlines = reduced
+        return {"outlines": outlines}
+
+    async def propose(self, state):
+        context, sources, outlines = state["inputs"], state["sources"], state["outlines"]
         self.job.message = "Building one course outline from the saved material outlines"
         self.db.commit()
         def verify_plan(plan):
@@ -121,10 +152,11 @@ class Planner:
             validate_roadmap(plan, set(sources.values()))
             validate_chunk_references(plan, sources)
         inputs = {k:v for k,v in context.items() if k!="chunks"}
-        return await self.call("Course outline", dict(inputs, outlines=outlines), RoadmapProposal,
+        proposal = await self.call("Course outline", dict(inputs, outlines=outlines), RoadmapProposal,
             "Build one concise course outline with topics and sessions. Merge overlapping topics. "
             "Sequence cross-material prerequisites. Give each session an observable objective and cite the supplied chunk and material IDs. "
             "Cover every topic with a session. Use short stable IDs. Return the draft for instructor review.", verify_plan)
+        return {"proposal": proposal}
 
 
 def interrupt_stale_jobs():

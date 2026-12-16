@@ -177,6 +177,17 @@ def run_agent(db, request, generator, course_id=None, group=None):
                         label + " prerequisites",
                         f"{item['missing']} before {item['session']}",
                     )
+        from app.models import UpdateFinding
+
+        for finding in db.scalars(
+            select(UpdateFinding).where(UpdateFinding.course_id.in_(by_id))
+        ):
+            add(
+                "suggestion:" + finding.id,
+                "suggestion",
+                by_id[finding.course_id] + " / " + finding.title,
+                finding.state + " suggestion: " + finding.evidence,
+            )
         for review, follow, name, cid in db.execute(
             select(
                 SessionReview, FollowUp, InstructorGroup.name, InstructorGroup.course_id
@@ -263,9 +274,7 @@ def run_agent(db, request, generator, course_id=None, group=None):
             not safe(reply)
             or len(citations) != len(reply.citations)
             or (
-                sources
-                and not citations
-                and not reply.edit
+                not citations
                 and re.search(
                     r"\b(progress|completed|covered|deadline|according to|according|target date)\b|تقدم|تم شرح",
                     request.question,
