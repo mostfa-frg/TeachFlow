@@ -27,7 +27,7 @@ def passage_spans(body, size, fences=()):
                     end = start + breaks[-1]
                     break
             for left,right in fences:
-                if left < end < right:
+                if left < end < right and right-left <= size:
                     end = left if left > start + overlap else right
                     break
         if body[start:end].strip():
@@ -35,7 +35,7 @@ def passage_spans(body, size, fences=()):
         if end == len(body):
             break
         following = max(start+1, end-overlap)
-        start = next((right for left,right in fences if left < following < right), following)
+        start = next((right for left,right in fences if left < following < right and right<=end), following)
 
 
 def markdown_sections(body):
@@ -59,6 +59,28 @@ def markdown_sections(body):
 
 
 def document_chunks(text, extension, size=1600):
+    if extension in CODE_TYPES:
+        starts=[]
+        if extension==".py":
+            import ast
+            try:
+                starts=[min([n.lineno]+[d.lineno for d in n.decorator_list]) for n in ast.parse(text).body
+                        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))]
+            except (SyntaxError,ValueError,RecursionError):
+                pass
+        elif extension != ".json":
+            starts=[i for i,line in enumerate(text.splitlines(),1)
+                    if re.match(r"^(?:export |public |abstract |async |default )*(?:class|function|interface|enum)\s",line)]
+        if starts:
+            lines=text.splitlines(keepends=True)
+            boundaries=sorted({1,*starts,len(lines)+1})
+            for first,last in zip(boundaries,boundaries[1:]):
+                block="".join(lines[first-1:last-1])
+                for a,b in passage_spans(block,size):
+                    lo=first+block.count("\n",0,a)
+                    hi=first+block.count("\n",0,b-1)
+                    yield f"Lines {lo}–{hi}",block[a:b]
+            return
     if extension == ".md":
         for heading, offset, limit, fences in markdown_sections(text):
             for a,b in passage_spans(text[offset:limit], size, fences):

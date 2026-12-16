@@ -274,6 +274,12 @@ def validate_roadmap(
 
 def extract_document(path: Path, extension: str) -> tuple[str, bool]:
     """Extract UTF-8 text or PDF pages; the bool flags partial extraction."""
+    if extension in {".jpg",".jpeg",".png"}:
+        from app.ocr import enrich
+        pages=[""]
+        if enrich(path,pages):
+            raise MaterialExtractionError("Image OCR found no text. Check Tesseract and language packs.")
+        return pages[0],False
     if extension in {".txt", ".md"} | CODE_TYPES:
         try:
             return path.read_text(encoding="utf-8"), False
@@ -294,11 +300,13 @@ def extract_document(path: Path, extension: str) -> tuple[str, bool]:
             except (PdfReadError, PdfStreamError, ValueError):
                 failed += 1
                 pages.append("")
-        if failed == len(reader.pages) and failed:
+        from app.ocr import enrich
+        missing=enrich(path,pages)
+        if failed == len(reader.pages) and failed and missing==failed:
             raise MaterialExtractionError("Text could not be extracted from any PDF page.")
         if not any(page.strip() for page in pages):
-            raise MaterialExtractionError("This PDF needs OCR. Run OCR or supply a text export.")
-        return "\f".join(pages), failed > 0
+            raise MaterialExtractionError("No text after OCR. Check Tesseract and the selected languages or supply a text export.")
+        return "\f".join(pages), missing > 0
     raise MaterialExtractionError("Supported document formats are PDF, TXT, and Markdown.")
 
 

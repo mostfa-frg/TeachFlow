@@ -61,6 +61,9 @@ logger = logging.getLogger("teachflow")
 router = APIRouter()
 roadmap_generator: RoadmapGenerator = SharedGenerator(configured_profiles())
 ALLOWED_TYPES = {
+    ".jpg": {"image/jpeg","application/octet-stream"},
+    ".jpeg": {"image/jpeg","application/octet-stream"},
+    ".png": {"image/png","application/octet-stream"},
     ".pdf": {"application/pdf", "application/octet-stream"},
     ".txt": {"text/plain", "application/octet-stream"},
     ".md": {"text/markdown", "text/plain", "application/octet-stream"},
