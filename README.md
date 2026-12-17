@@ -1,48 +1,44 @@
 # TeachFlow
 
-TeachFlow helps instructors plan courses, track group progress, review transcript evidence and prepare follow-ups.
+TeachFlow helps instructors teach the same course to groups moving at different speeds. Turn course materials into a session roadmap, track each group’s progress, and check what a lesson actually covered before planning the next one.
 
-[Connect Microsoft Teams or set up TeachFlow Capture](docs/TEAMS.md) to turn scheduled lessons into reviewable session debriefs.
+[Run locally](docs/PLATFORM.md) · [Take the screenshot tour](docs/README.md) · [Connect Microsoft Teams](docs/TEAMS.md) · [Watch the 48-second demo](submission/presentation/README.md)
 
-**[Start the PostgreSQL instructor platform](docs/PLATFORM.md)** for sign-in, profile setup, private workspaces, group handoff and multilingual hybrid retrieval.
+![Python Foundations roadmap with three completed sessions, Functions in progress, and two of three goals checked for the Monday group](docs/screenshots/roadmap.png)
 
-## AI privacy
+*The Monday group has finished three of nine sessions. In Functions, the instructor can see which goal is still open and jump to the supporting course material.*
 
-The optional provider receives relevant course records, retrieved evidence, instructor preferences, conversation history and questions. Transcript analysis shares transcript text with the configured provider. Tesseract, embeddings and reranking run locally. Do not put private data in public search interests.
+## From lesson plan to follow-up
 
-## Instructor workflow
+| When | What the instructor does |
+| --- | --- |
+| Before the course | Upload materials, add groups and schedules, then edit and approve the proposed sessions and prerequisites. |
+| During the course | Switch groups to check progress, mark individual objectives complete and see which prerequisites need attention. |
+| After a lesson | Paste notes, upload a transcript or import one from Teams. Compare each finding with its source before approving it. |
+| Before the next lesson | Review a summary, learner recap, homework and group message. Edit and approve each item separately. |
 
-1. Create a course and groups. Enter schedules directly or edit and confirm an ICS/CSV preview.
-2. Upload materials and inspect extraction status and source locations.
-3. Review the proposed sessions, edit topics and typed links, then approve the roadmap.
-4. Switch between groups to update objectives, set target dates and open incomplete prerequisites.
-5. Open **Session debrief** from a session. Paste notes or upload a transcript. Check gaps and approve the debrief.
-6. Edit and approve each follow-up item. Copy approved text when ready.
-7. Ask the Assistant about any of your courses and groups. Mention the course name to target a proposed revision. Inspect the references before using an answer.
+### Why was this goal marked partial?
 
-## Verification and reference
+The goal was to test a function with **different inputs**. At 37:05, the transcript shows the group tried only one price. The instructor can inspect the quote, correct the finding or plan another example. Approving the debrief leaves the progress checklist unchanged.
 
-- [API outline, file formats and configuration](docs/development.md)
+![Session debrief showing two covered goals and one partial goal, with a timestamped quote and a suggestion to test zero and a decimal price](docs/screenshots/debrief.png)
 
-For the default suite, the test harness uses an isolated in-memory database. The PostgreSQL integration tests use a separate disposable database. The backend suite includes a fresh SQLite migration and an Alembic schema comparison.
+*Screenshots show the running app in Chromium with a sample Python course and simulated AI responses. No real classroom data is shown.*
 
-From the repository root, run the backend and frontend suites with these commands.
+## Run TeachFlow locally
 
-```sh
-python -m pytest -q
-node --test frontend/tests/roadmap-layout.test.cjs frontend/tests/session-graph.test.cjs frontend/tests/workspace.test.cjs
-```
+Start with the **[Windows setup guide](docs/PLATFORM.md#start-on-windows)**. You’ll need Python 3.12, Docker Compose and Tesseract. The guide configures PostgreSQL with pgvector, downloads the local retrieval models and starts FastAPI.
 
-## Session debrief
+1. Open [TeachFlow on localhost](http://127.0.0.1:8000), choose **Create account** and enter the private `TEACHFLOW_INVITE` from your local `.env`.
+2. Complete your instructor profile. For AI-generated roadmaps and responses, copy the [provider settings](.env.example) into your private `.env` and fill them in, then restart the server.
+3. Create a course using the [sample schedule](examples/schedules/monday.csv) and [Python materials](examples/materials). After approving a roadmap, open a session and try **Session debrief** with the [sample transcript](examples/transcript.txt).
 
-Use pasted text, TXT, MD, VTT or SRT up to 100 KB. Remove sensitive details before submitting. The configured provider receives the text. If generation is unavailable, enter coverage manually.
+**Microsoft Teams is optional.** [Link a recurring meeting or install TeachFlow Capture](docs/TEAMS.md) for local speech transcription. You can also use pasted notes or TXT, MD, VTT and SRT files.
 
-For objectives without evidence, local search proposes up to two excerpts. Check the context and subtitle time, then choose **Use quote** or select another passage. Covered and partial findings require exact evidence. Approval produces a copyable list of gaps to revisit or verify. It leaves group progress unchanged.
+## What runs where
 
-Open [/timing](http://127.0.0.1:8000/timing) on the same TeachFlow origin to compare local workflow durations with your own timed manual baseline. Setup runs from opening a new draft through submitting materials. Roadmap generation and approval are separate intervals. Transcript and package timings run from draft creation through approval, including any time away from the app. Assistant timing runs from submission through the response. The report records completed browser workflows and stores durations only.
+- **On your server** — FastAPI serves the JavaScript interface. PostgreSQL stores instructor workspaces. OCR, embeddings, reranking and optional Whisper transcription run locally.
+- **With your configured AI provider** — LangGraph breaks long lessons into excerpts and checks quoted evidence against the original text. Generation can send relevant course records, transcript text, instructor preferences, retrieved sources, chat history and questions to the provider. Remove sensitive details before submitting.
+- **Under instructor control** — AI changes start as proposals. Handoffs give another instructor an independent copy of one group after acceptance. Files, transcripts and private chats stay with the original instructor.
 
-## Suggestions and assistant tools
-
-Open **Suggestions** to add a technology, topic or blog. Choose **Show all interests** to see saved entries. Hover over an entry or focus its × button to remove it. TeachFlow saves them for the local instructor across courses and restarts.
-
-Use the GitHub Trending, Brave Search and Keenable Search switches at the top of Suggestions. Your choices are saved across courses and sessions. All three start off in the default installation. Brave Search also requires `BRAVE_SEARCH_API_KEY` and sends only the instructor-entered public focus topics. Keenable uses `KEENABLE_API_KEY` to search those same public interests and returns titles, links and short excerpts for Suggestions. Restart TeachFlow after changing the project `.env`. Configure reviewed RSS/Atom feeds in `config/suggestion_sources.json`. Generating suggestions sends the course context, including group progress and approved coverage evidence, to your configured model. Approving an insertion or content addition edits the shared active plan for all groups. Later items are retained for planning.
+[Developer guide](docs/development.md) · [Architecture](docs/architecture.md) · [Tests and verification limits](docs/TEST_REPORT.md) · [Rollout risks](docs/RISKS.md)
