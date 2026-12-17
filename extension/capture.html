@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>TeachFlow Capture</title>
+  <style>
+    body {
+      background: #f6f5ef;
+      color: #163a31;
+      font: 17px/1.55 system-ui;
+      margin: 0;
+    }
+    main {
+      max-width: 540px;
+      margin: 8vh auto;
+      background: white;
+      padding: 36px;
+      border-radius: 22px;
+    }
+    h1 {
+      letter-spacing: -1px;
+      margin: 10px 0;
+    }
+    label {
+      display: block;
+      margin: 18px 0;
+    }
+    button {
+      font: inherit;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 10px;
+      cursor: pointer;
+      color: white;
+      background: #185747;
+      margin: 4px;
+    }
+    #stop {
+      background: #963b38;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    small {
+      letter-spacing: 2px;
+      font-weight: bold;
+    }
+    #status {
+      background: #f3f6ef;
+      padding: 16px;
+      border-radius: 12px;
+    }
+    audio {
+      width: 100%;
+    }
+  </style>
+  <main>
+    <small>TEACHFLOW / TEAMS</small>
+    <h1>Capture a lesson</h1>
+    <p>
+      Choose the Teams browser tab and enable tab audio in Chrome’s picker. Only
+      audio is recorded. Keep this page open until transfer finishes.
+    </p>
+    <label
+      ><input id="mic" type="checkbox" /> Include my microphone (independent of
+      Teams mute)</label
+    >
+    <label
+      ><input id="consent" type="checkbox" /> Everyone has been informed and I
+      have permission to record and transcribe this session.</label
+    >
+    <p id="status" role="status">Ready · Two hours or 48 MB maximum.</p>
+    <button disabled id="start">Select Teams tab and start</button
+    ><button hidden id="stop">Stop recording</button>
+    <section hidden id="preview">
+      <audio controls></audio>
+      <p>
+        Sign in to TeachFlow at 127.0.0.1:8000 first. Audio goes to the local
+        server for transcription. Review the text before AI analysis.
+      </p>
+      <button id="send">Transfer to TeachFlow</button
+      ><button id="discard">Discard</button>
+    </section>
+  </main>
+  <script src="capture.js"></script>
+</html>

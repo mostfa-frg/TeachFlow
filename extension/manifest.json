@@ -1,0 +1,10 @@
+{
+  "name": "TeachFlow Capture",
+  "version": "1.0.0",
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "description": "Record audio from a selected Teams web lesson with permission and transfer it to local TeachFlow.",
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Open TeachFlow Capture" },
+  "externally_connectable": { "matches": ["http://127.0.0.1/*"] }
+}

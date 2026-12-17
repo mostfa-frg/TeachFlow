@@ -26,11 +26,21 @@ hashes = PasswordHasher()
 dummy = hashes.hash(secrets.token_hex(20))
 
 
+def meeting_tables(conn, schema):
+    conn.exec_driver_sql(f"""CREATE TABLE IF NOT EXISTS {schema}.teams_links(
+        group_id varchar(36) PRIMARY KEY REFERENCES {schema}.instructor_groups(id) ON DELETE CASCADE,
+        meeting text UNIQUE NOT NULL, zone text NOT NULL, linked timestamptz DEFAULT now())""")
+    conn.exec_driver_sql(f"""CREATE TABLE IF NOT EXISTS {schema}.teams_events(
+        id text PRIMARY KEY, group_id varchar(36) REFERENCES {schema}.teams_links(group_id) ON DELETE CASCADE,
+        transcript text NOT NULL, started timestamptz NOT NULL, status text DEFAULT 'pending', review_id text)""")
+
+
 def provision(conn, uid):
     schema = schema_for(uid)
     conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
     conn.exec_driver_sql(f"SET LOCAL search_path TO {schema}, public")
     Base.metadata.create_all(conn, checkfirst=False)
+    meeting_tables(conn,schema)
     conn.exec_driver_sql("""CREATE TABLE passage_vectors(
         chunk_id varchar(36) PRIMARY KEY REFERENCES material_chunks(id) ON DELETE CASCADE,
         model text NOT NULL, embedding vector NOT NULL)""")
@@ -55,9 +65,13 @@ def bootstrap():
             recipient uuid NOT NULL REFERENCES public.accounts(id), payload jsonb,
             created timestamptz DEFAULT now(), decision text DEFAULT 'pending')""")
 
+        conn.exec_driver_sql("""CREATE TABLE IF NOT EXISTS public.teams_connections(
+            owner uuid PRIMARY KEY REFERENCES public.accounts(id) ON DELETE CASCADE,
+            secret text, state text, verifier text, expires timestamptz, checked timestamptz, message text)""")
         # The local platform runs a single API worker. A restart interrupts its jobs.
         for uid in conn.scalars(text("SELECT id FROM public.accounts")).all():
             schema = schema_for(uid)
+            meeting_tables(conn,schema)
             conn.exec_driver_sql(f"""UPDATE {schema}.planning_jobs
                 SET status='interrupted',message='Restarted. Resume from saved checkpoints.'
                 WHERE status IN ('queued','running')""")

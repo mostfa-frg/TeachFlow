@@ -3,17 +3,19 @@
 import os
 import socket
 import time
-from threading import Thread
 from dataclasses import replace
+from datetime import UTC
+from threading import Thread
 from uuid import uuid4
+
 import pytest
 import uvicorn
-from app.db import hosted
 from app.api.v1 import router
-from app.main import app
 from app.api.v1.router import get_roadmap_generator
-from test_graph import proposal
+from app.db import hosted
+from app.main import app
 from test_api import StubGenerator
+from test_graph import proposal
 
 
 class BrowserProvider(StubGenerator):
@@ -21,13 +23,13 @@ class BrowserProvider(StubGenerator):
         if schema.__name__ == "GeneratedCoverage":
             return schema(
                 findings=[
-                    dict(
-                        objective_index=i,
-                        status="unclear",
-                        confidence=0,
-                        reason="Check manually.",
-                        evidence=[],
-                    )
+                    {
+                        "objective_index": i,
+                        "status": "unclear",
+                        "confidence": 0,
+                        "reason": "Check manually.",
+                        "evidence": [],
+                    }
                     for i, _ in enumerate(context["objectives"])
                 ]
             )
@@ -43,8 +45,38 @@ class BrowserProvider(StubGenerator):
     reason="Requires disposable PostgreSQL and Chromium",
 )
 def test_instructor_workflow(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+
+    from app import msgraph
+    from cryptography.fernet import Fernet
     from playwright.sync_api import sync_playwright
 
+    for key, value in {
+        "CLIENT_ID": "fixture",
+        "CLIENT_SECRET": "fixture",
+        "REDIRECT_URI": "http://localhost/account",
+        "TOKEN_KEY": Fernet.generate_key().decode(),
+    }.items():
+        monkeypatch.setenv("TEAMS_" + key, value)
+    monkeypatch.setattr(
+        msgraph,
+        "exchange",
+        lambda **kwargs: ("access", msgraph.vault().encrypt(b"fixture").decode()),
+    )
+    monkeypatch.setattr(msgraph.Graph, "resolve", lambda self, url: "lesson")
+    started = (datetime.now(UTC) + timedelta(days=1)).replace(hour=2, minute=0)
+    monkeypatch.setattr(
+        msgraph.Graph,
+        "transcripts",
+        lambda self, m: [{"id": "1", "createdDateTime": started.isoformat()}],
+    )
+    monkeypatch.setattr(
+        msgraph.Graph,
+        "content",
+        lambda self, m, t: (
+            b"WEBVTT\n\n00:00.000 --> 00:05.000\nExplain the key concepts."
+        ),
+    )
     invite = uuid4().hex
     monkeypatch.setenv("TEACHFLOW_INVITE", invite)
     monkeypatch.setenv("TF_LOCAL_HTTP", "1")
@@ -84,14 +116,18 @@ def workflow(p, url, invite):
         page.on("pageerror", errors.append)
         page.goto(url)
         page.click("#toggle")
-        for key, value in dict(
-            email=email,
-            password="testPassphrase!",
-            invite=invite,
-        ).items():
+        for key, value in {
+            "email": email,
+            "password": "testPassphrase!",
+            "invite": invite,
+        }.items():
             page.fill("[name=" + key + "]", value)
         page.click("#login button:first-of-type")
-        for key, value in dict(name="Mary", subject="Data", style="Simple").items():
+        for key, value in {
+            "name": "Mary",
+            "subject": "Data",
+            "style": "Simple",
+        }.items():
             page.fill("[name=" + key + "]", value)
         page.click("#profile button:first-of-type")
         page.wait_for_selector("[data-action=create]")
@@ -235,5 +271,40 @@ def workflow(p, url, invite):
     page.click("#login button:first-of-type")
     page.wait_for_selector("[data-handoff]")
     assert page.locator("body").get_attribute("data-owner") == recipient
+    check_teams(page, url)
+    if os.getenv("TF_TEST_CAPTURE") == "1":
+        from capture_browser import check_capture
+
+        check_capture(page, url)
     assert not errors, errors
     b.close()
+
+
+def check_teams(page, url):
+    """Intercept the Microsoft consent screen. Exercise the real account page and database."""
+    from urllib.parse import parse_qs, urlsplit
+
+    def consent(route):
+        state = parse_qs(urlsplit(route.request.url).query)["state"][0]
+        route.fulfill(
+            status=302,
+            headers={"Location": url + "account#code=fixture&state=" + state},
+            body="",
+        )
+
+    page.route("https://login.microsoftonline.com/**", consent)
+    page.goto(url + "account")
+    page.get_by_text("Connect Microsoft Teams", exact=True).click()
+    panel = page.locator("#meetings")
+    panel.locator("select").first.select_option(index=1)
+    panel.locator("input[type=url]").fill("https://teams.microsoft.com/meet/123")
+    panel.locator("input[type=checkbox]").check()
+    panel.get_by_text("Link meeting", exact=True).click()
+    panel.get_by_text("Unlink", exact=True).wait_for()
+    panel.get_by_text("Sync now", exact=True).click()
+    panel.get_by_label("Which session was this?").select_option(index=1)
+    panel.get_by_text("Create debrief", exact=True).click()
+    page.wait_for_selector("#approve-follow")
+    assert "Teams" in page.locator(".debrief").inner_text()
+    page.click("#approve-follow")
+    page.wait_for_selector("[data-item=homework]")

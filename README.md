@@ -2,6 +2,8 @@
 
 TeachFlow helps instructors plan courses, track group progress, review transcript evidence and prepare follow-ups.
 
+[Connect Microsoft Teams or set up TeachFlow Capture](docs/TEAMS.md) to turn scheduled lessons into reviewable session debriefs.
+
 **[Start the PostgreSQL instructor platform](docs/PLATFORM.md)** for sign-in, profile setup, private workspaces, group handoff and multilingual hybrid retrieval.
 
 ## AI privacy

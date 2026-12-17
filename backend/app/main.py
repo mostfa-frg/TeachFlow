@@ -15,7 +15,7 @@ from app.review import router as review_router
 import asyncio
 from contextlib import asynccontextmanager
 from app.db import hosted
-from app import accounts
+from app import accounts, meetings, capture
 from app.search_index import check_models
 from app.handoff import router as handoff_router
 
@@ -25,7 +25,13 @@ async def lifespan(app):
         raise RuntimeError("TeachFlow requires PostgreSQL with pgvector. See docs/PLATFORM.md.")
     await asyncio.to_thread(check_models)
     await asyncio.to_thread(accounts.bootstrap)
-    yield
+    stop = asyncio.Event()
+    worker = asyncio.create_task(meetings.poll(stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        await worker
 
 from app.workspace import router as workspace_router
 from app.core.logging import configure_logging
@@ -106,3 +112,5 @@ app.include_router(suggestions_router)
 app.middleware("http")(accounts.gate)
 app.include_router(accounts.router)
 app.include_router(handoff_router)
+app.include_router(meetings.router)
+app.include_router(capture.router)

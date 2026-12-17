@@ -1,5 +1,7 @@
 # TeachFlow project status
 
+
+[Teams and Capture](TEAMS.md) are implemented for local use. Microsoft tenant authorization, a real Teams lesson, the installed Chrome extension and live LLM quality still require verification.
 TeachFlow requires instructor sign-in, PostgreSQL and pgvector. See [setup and limitations](PLATFORM.md).
 
 

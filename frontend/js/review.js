@@ -11,6 +11,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     try {
       await action();
       status.textContent = '';
+      return true;
     } catch (error) {
       status.textContent = reportFailure(label,error) + ' ';
       const retry = document.createElement('button');
@@ -134,7 +135,7 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
         <p data-help></p><pre tabindex="0" dir="auto"></pre>
         ${locked?'':'<button class="btn" data-attach hidden>Use selected text</button>'}
       </details>
-      <div class="review-actions">${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save draft</button> <button class="btn primary" id="approve-review">Approve debrief</button>'}</div>
+      <div class="review-actions">${locked?'<button class="btn primary" id="package">Open follow-up package</button>':'<button class="btn" id="save-findings">Save draft</button> <button class="btn primary" id="approve-review">Approve debrief</button> <button class="btn" id="approve-follow">Approve and draft follow-up</button>'}</div>
       </div>`;
     if(root.isConnected) restoreFields(body,mountedPage);
     recordActions(record,"review",showReview);
@@ -257,6 +258,11 @@ function mountReview(root, route, escapeHtml, reportFailure, changed) {
     }
     if (locked) body.querySelector('#package').onclick=()=>perform('Could not open the follow-up package', async()=>{showPackage(await reviewApi.draft(review.id));await changed();});
     else {
+      body.querySelector('#approve-follow').onclick=async()=>{
+        if(await perform('Could not approve the findings',()=>save(true))){
+          body.querySelector('#package')?.click();
+        }
+      };
       body.querySelector('#save-findings').onclick=()=>perform('Could not save the findings', ()=>save(false));
       body.querySelector('#approve-review').onclick=()=>perform('Could not approve the findings', ()=>save(true));
     }

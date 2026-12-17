@@ -2,7 +2,7 @@
 <title>TeachFlow • Instructor account</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#133f35;font:16px/1.5 system-ui}main{max-width:540px;margin:5vh auto;padding:32px;border-radius:24px;background:white;box-shadow:0 12px 45px #1238240c}img{max-width:150px;height:42px}h1{line-height:1.15;letter-spacing:-1px}label{display:block;font-weight:600;margin:14px 0}input,select,textarea,button{font:inherit;border-radius:10px;padding:10px 14px}input,textarea,select{display:block;width:100%;margin-top:4px;border:1px solid #c6d8d2}button{cursor:pointer;background:#105749;color:white;border:none;margin:6px 4px 6px 0}button.secondary{background:#edf5f1;color:#154639}small{overflow-wrap:anywhere}p{color:#476058}#error{color:#932711}article{padding:12px 0;border-top:1px solid #d3e2db;overflow-wrap:anywhere}button:disabled{opacity:.5}
-</style></head>
+input[type=checkbox]{display:inline-block;width:auto}#meetings{border-top:1px solid #d3e2db;margin-top:1rem}#meetings [role=status]{color:#73451f}</style></head>
 <body><main><img src="/assets/teachflow-logo.svg" alt="TeachFlow">
 <form id="login" hidden><h1>Instructor sign in</h1><label>Email<input type="email" name="email" autocomplete="username" required></label>
 <label>Password (12–256 characters)<input name="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>
@@ -15,9 +15,12 @@
 <label>Preferred response language<select name="language"><option>English</option><option>Arabic</option><option>Bilingual</option></select></label>
 <label>Teaching preferences<textarea name="style" required maxlength="300" placeholder="Start with a worked example, then ask a short question."></textarea></label>
 <button>Save and open workspace</button><button type="button" class="secondary" id="logout">Sign out</button></form>
-<section hidden id="sharing"><h2>Group handoffs</h2><small id="identity"></small><div id="offers"></div></section>
+<section hidden id="meetings"><h2>Microsoft Teams</h2></section><section hidden id="sharing"><h2>Group handoffs</h2><small id="identity"></small><div id="offers"></div></section>
 <p id="error" role="alert"></p></main>
+<script src="/js/meetings.js"></script>
 <script>
+const fragment=new URLSearchParams(location.hash.slice(1));
+if(location.hash)history.replaceState(null,'','/account');
 const $=id=>document.getElementById(id);
 let owner='account',register=false;
 async function request(path,data){
@@ -46,6 +49,11 @@ async function init(){
  if(me.status===401){$('login').hidden=false;return}
  const {id,profile}=await me.json();owner=id;$('profile').hidden=false;
  for(const [key,value] of Object.entries(profile))$('profile').elements[key].value=value;
+ if(profile.name){
+   window.meetings(id,request,fragment).then(()=>{
+     if(fragment.size||location.search)$('meetings').scrollIntoView();
+   }).catch(report);
+ }
  $('sharing').hidden=false;$('identity').textContent='Your instructor ID is '+id;
  for(const offer of await request('/api/v1/handoffs')){
  const incoming=offer.recipient===id;

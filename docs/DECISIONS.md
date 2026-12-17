@@ -74,3 +74,7 @@ for older clients. A later removal would require a separate owner decision.
 The earlier design used Tracker for release checks and Scout for resource discovery. Suggestions replaced both tools and their automatic group and first-session searches.
 
 The instructor saves public interests once for use across courses. When the instructor chooses **Generate suggestions**, TeachFlow uses the selected course, saved interests and enabled public sources to draft proposals. The instructor reviews each proposal before it can change the shared roadmap.
+
+## Teams and capture
+
+The instructor requested Teams, automatic session matching, AI follow-up and a browser capture extension. For local use, delegated polling avoids exposing a webhook. An instructor explicitly authorizes each group link. The extension requires separate permission and an explicit audio transfer. Review approval remains the boundary for follow-up generation. See [operating limits](TEAMS.md).

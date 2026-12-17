@@ -1,5 +1,9 @@
 # TeachFlow documentation
 
+
+[Teams requirement coverage](REQUIREMENTS_TRACEABILITY.md) · [Rollout risks](RISKS.md)
+
+[Teams, session matching and local audio capture](TEAMS.md)
 Start with [platform setup](PLATFORM.md) and [project status](PROJECT_STATUS.md). Early product and decision records describe the original prototype.
 
 | Record | Purpose |

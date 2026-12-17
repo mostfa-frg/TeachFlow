@@ -569,6 +569,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const card=document
 bindUpdateQueue(selectedCourse, () => {if(state.screen==='suggestions'||state.screen==='approvals')loadBackendCourses(true);});
 render();
 loadBackendCourses().then(() => {
+  const entry=new URLSearchParams(location.hash.slice(1));
+  if(entry.has('review')&&state.courses.some(c=>c.id===entry.get('course')&&c.groups.some(g=>g.id===entry.get('group')))&&/^[0-9a-f-]{36}$/.test(entry.get('review'))){
+    window.history.replaceState(null,'','/');
+    state.selectedCourse=entry.get('course');
+    state.selectedGroup=entry.get('group');
+    state.reviewRoute={kind:'review',id:entry.get('review')};
+    state.screen='review';render();return;
+  }
   if (state.screen === 'dashboard' && state.draft?.step === 4 && state.draft.generationKey) openDraft();
 });
 })();

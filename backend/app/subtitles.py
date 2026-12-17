@@ -31,12 +31,12 @@ def cues(transcript):
     return rows
 
 
-def decode_transcript(name, data):
+def decode_transcript(name, data, *, limit=100_000):
     suffix = Path(name).suffix.lower()
     if suffix not in FORMATS:
         raise HTTPException(415, "Choose a TXT, Markdown, VTT or SRT transcript.")
-    if len(data) > 100_000:
-        raise HTTPException(413, "Transcript exceeds 100 KB.")
+    if len(data) > limit:
+        raise HTTPException(413, f"Transcript exceeds {limit // 1000} KB.")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
