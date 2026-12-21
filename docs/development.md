@@ -9,9 +9,19 @@ Use the [README](../README.md) to install and start the application. The support
 | DATABASE_URL | Defaults to `sqlite:///./data/teachflow.db`, relative to the server working directory. Run migration and server from `backend/`. |
 | TEACHFLOW_DATA_DIR | Defaults to `./data`. Original files and text exports are stored in its materials directory. |
 | MAX_UPLOAD_BYTES | Default material limit is 10 MiB. Calendar previews accept up to 512,000 bytes, transcripts up to 100,000 bytes. |
-| LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_API_STYLE | Existing provider adapter settings. Leave credentials unset for the offline and manual flows. |
-| LLM_TIMEOUT_SECONDS | Default request timeout is 60 seconds. |
+| LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_API_STYLE | Legacy provider adapter settings. Leave credentials unset for the offline and manual flows. |
+| LLM_PROVIDER, LLM_MODEL, OPENROUTER_API_KEY | Ordered provider pipeline (primary). Example: `openrouter` / `openai/gpt-oss-120b`. Leave `LLM_PROVIDER` blank for legacy mode. |
+| FALLBACK_LLM_PROVIDER, FALLBACK_LLM_MODEL, OPENAI_API_KEY | Optional independent fallback, used only for transient failures after primary retries. |
+| LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, LLM_RETRY_BACKOFF_SECONDS, LLM_RETRY_AFTER_CAP_SECONDS, LLM_REASONING_EFFORT | Provider timeouts, retries and reasoning effort (reasoning-capable models only). |
+| EMBEDDING_BACKEND, EMBEDDING_MODEL, TEACHFLOW_EMBEDDING_MODEL | `auto`, `sentence_transformers`, `hash` or `none`; default model `BAAI/bge-m3`, loaded from local cache only unless download is allowed. |
+| CHUNKING_STRATEGY, CHUNK_SIZE, CHUNK_OVERLAP, PARENT_CHILD_RETRIEVAL | `structure`, `semantic`, `fixed` or `transcript`; parent/child context for retrieval. |
+| QDRANT_URL / QDRANT_PATH, QDRANT_API_KEY, QDRANT_COLLECTION | Optional Qdrant vector store. Leave both URL and path blank to keep SQLite-only retrieval. `docker-compose up -d qdrant` starts a local server on port 6333. |
+| RETRIEVAL_*, RERANKER_* | Top-k, RRF constant, minimum and low-confidence scores, context budget and local cross-encoder reranker settings. |
+| GUARDRAIL_* | Input length limits, prompt-injection blocking, embedded-instruction flagging/blocking. |
+| LANGSMITH_TRACING, LANGSMITH_API_KEY, LANGSMITH_PROJECT, TEACHFLOW_AI_PERSIST_RUNS | Optional LangSmith tracing and persisted `ai_workflow_runs` telemetry. |
 | TEACHFLOW_CHROMIUM | Optional path to a Chromium executable for the browser checks. |
+
+The complete annotated list is in [`.env.example`](../.env.example). See [ai-architecture.md](ai-architecture.md#14-configuration-reference) for defaults and semantics.
 
 ## API outline
 
@@ -29,6 +39,9 @@ Interactive request/response schemas are at `/docs`. Health endpoints are `/heal
 | Reviews | GET/POST multipart `/groups/{group}/sessions/{session}/reviews`; GET/PUT `/reviews/{id}`; POST `/reviews/{id}/approve` |
 | Packages | POST `/reviews/{id}/package`; GET `/packages/{id}`; PUT `/packages/{id}/items/{item}` with text and approve |
 | Instructor workspace | GET `/courses/{course}/approvals` and `/history`; POST `/courses/{course}/assistant` with group_id and question |
+| AI workflows | POST `/courses/{course}/materials/{material}/understand`; POST `/groups/{group}/sessions/{session}/plan`; GET `/groups/{group}/progress-analysis` |
+| Approvals (LangGraph) | POST `/approvals/requests`; GET `/approvals/requests/{thread_id}`; POST `/approvals/requests/{thread_id}/decision` |
+| AI status and traces | GET `/ai/status`; GET `/ai/runs?workflow=&limit=` |
 
 ### Frontend modules
 
@@ -74,6 +87,18 @@ python scripts/demo_walkthrough.py --browser
 ```
 
 On 24 November 2026 these commands passed 54 backend tests, 20 frontend tests and the full HTTP/browser walkthrough on port 8000. The independent graph refresh check and migration commands are in the [test report](TEST_REPORT.md). Live AI output quality remains unverified.
+
+For the AI architecture upgrade (21 December 2026) the backend suite passed 120 tests. The new evaluation and Qdrant index tools run from the repository root:
+
+```sh
+python scripts/evaluate_ai.py                  # offline retrieval, guardrail and workflow checks
+python scripts/evaluate_ai.py --live           # also call the configured LLM provider
+python scripts/index_vectors.py status          # requires QDRANT_URL or QDRANT_PATH
+python scripts/index_vectors.py backfill        # index existing relational chunks into Qdrant
+python scripts/index_vectors.py verify          # compare Qdrant points with relational chunks
+```
+
+To start the optional vector store locally, run `docker compose up -d qdrant` and set `QDRANT_URL=http://localhost:6333` in the repository-root `.env`. Without it TeachFlow keeps using SQLite/FTS5 retrieval.
 
 ## Local transcript inbox
 

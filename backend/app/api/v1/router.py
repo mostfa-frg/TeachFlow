@@ -16,11 +16,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
+from app.ai.chunking import chunk_document, enrich_legacy_pairs, uses_legacy_chunking
+from app.ai.config import get_ai_settings
+from app.ai.retrieval.indexing import (
+    delete_course_vectors,
+    delete_material_vectors,
+    index_material_best_effort,
+)
 from app.ingestion import CODE_TYPES, document_chunks, calendar_preview, index_legacy_exports
 from app.graph import as_proposal, write_graph, preserve_legacy_fields
 from app.db import get_db
 from app.models import (
-    ApprovalEvent, Course,
+    AIOperation, ApprovalEvent, Course,
     GroupSessionProgress,
     InstructorGroup,
     Material, MaterialChunk,
@@ -28,6 +35,7 @@ from app.models import (
     TeachingSession,
     Topic,
     TopicDependency,
+    now_utc,
 )
 from app.schemas import (
     CourseCreate,
@@ -43,7 +51,9 @@ from app.schemas import (
     SessionOut,
     TopicOut,
 )
-from app.providers import SharedGenerator, configured_profiles
+from app.providers import build_default_generator
+from app.ai.observability import trace_workflow
+from app.ai.workflows.roadmap import run_roadmap_graph
 from app.services import (
     GeneratorNotConfigured,
     InvalidRoadmap,
@@ -59,7 +69,7 @@ from app.services import (
 
 logger = logging.getLogger("teachflow")
 router = APIRouter()
-roadmap_generator: RoadmapGenerator = SharedGenerator(configured_profiles())
+roadmap_generator: RoadmapGenerator = build_default_generator()
 ALLOWED_TYPES = {
     ".pdf": {"application/pdf", "application/octet-stream"},
     ".txt": {"text/plain", "application/octet-stream"},
@@ -126,6 +136,7 @@ def delete_course(course_id: str, db: Session = Depends(get_db)) -> None:
     ]
     db.delete(course)
     db.commit()
+    delete_course_vectors(course_id)
     material_dir = settings.data_dir / "materials"
     for name in material_names:
         try:
@@ -267,6 +278,20 @@ def _has_pdf_signature(path: Path) -> bool:
         return stream.read(5) == b"%PDF-"
 
 
+def _material_chunks(extracted: str, extension: str) -> list[MaterialChunk]:
+    chunking = get_ai_settings().chunking
+    if uses_legacy_chunking(chunking):
+        pairs = list(document_chunks(extracted, extension, chunking.chunk_size))
+        enriched = enrich_legacy_pairs(pairs, extracted, extension, chunking)
+    else:
+        drafts = chunk_document(extracted, extension, chunking)
+        enriched = [(draft.locator, draft.text, draft.metadata()) for draft in drafts]
+    return [
+        MaterialChunk(position=index, locator=locator, text=part, **metadata)
+        for index, (locator, part, metadata) in enumerate(enriched)
+    ]
+
+
 @router.post(
     "/api/v1/courses/{course_id}/materials",
     response_model=MaterialOut,
@@ -276,10 +301,14 @@ def _has_pdf_signature(path: Path) -> bool:
 def upload_material(
     course_id: str,
     file: UploadFile = File(...),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
 ) -> Material:
+    from app.ai.operations import fingerprint, normalize_operation_key
+
     if not db.get(Course, course_id):
         raise HTTPException(404, "Course not found.")
+    normalized_key = normalize_operation_key(idempotency_key) if idempotency_key is not None else ""
     filename = _clean_filename(file.filename)
     extension = Path(filename).suffix.lower()
     media_type = file.content_type
@@ -289,6 +318,7 @@ def upload_material(
     storage_name = f"{ident}{extension if extension in ALLOWED_TYPES else '.bin'}"
     destination = storage_root / storage_name
     size = 0
+    hasher = hashlib.sha256()
     try:
         with destination.open("wb") as output:
             while chunk := file.file.read(64 * 1024):
@@ -299,11 +329,71 @@ def upload_material(
                         f"File exceeds the {settings.max_upload_bytes}-byte upload limit.",
                     )
                 output.write(chunk)
+                hasher.update(chunk)
     except Exception:
         destination.unlink(missing_ok=True)
         raise
     finally:
         file.file.close()
+    content_digest = hasher.hexdigest()
+    operation_row: AIOperation | None = None
+    operation_fp: str | None = None
+    if normalized_key:
+        operation_fp = fingerprint(
+            {"course_id": course_id, "filename": filename, "content_sha256": content_digest}
+        )
+        existing_operation = db.get(AIOperation, normalized_key)
+        if existing_operation is not None:
+            if (
+                existing_operation.kind != "material_ingest"
+                or existing_operation.course_id != course_id
+                or existing_operation.fingerprint != operation_fp
+            ):
+                destination.unlink(missing_ok=True)
+                raise HTTPException(409, "Idempotency-Key was already used for a different request.")
+            if existing_operation.status == "completed":
+                stored_id = (existing_operation.result or {}).get("material_id")
+                stored = db.get(Material, stored_id) if stored_id else None
+                if stored is not None and stored.course_id == course_id:
+                    destination.unlink(missing_ok=True)
+                    return stored
+            elif existing_operation.status in {"queued", "running"}:
+                destination.unlink(missing_ok=True)
+                raise HTTPException(409, "An operation with this Idempotency-Key is already in progress.")
+            existing_operation.status = "running"
+            existing_operation.progress = 10
+            existing_operation.message = "Extracting and indexing material"
+            existing_operation.payload = {
+                "filename": filename,
+                "size_bytes": size,
+                "content_sha256": content_digest,
+            }
+            existing_operation.attempts = (existing_operation.attempts or 0) + 1
+            existing_operation.error = None
+            existing_operation.finished_at = None
+            existing_operation.cancel_requested = False
+            existing_operation.started_at = now_utc()
+            operation_row = existing_operation
+        else:
+            operation_row = AIOperation(
+                id=normalized_key,
+                kind="material_ingest",
+                course_id=course_id,
+                status="running",
+                fingerprint=operation_fp,
+                progress=10,
+                message="Extracting and indexing material",
+                payload={
+                    "filename": filename,
+                    "size_bytes": size,
+                    "content_sha256": content_digest,
+                },
+                attempts=1,
+                cancel_requested=False,
+                started_at=now_utc(),
+            )
+            db.add(operation_row)
+        db.commit()
 
     content_type_ok = extension in ALLOWED_TYPES and (
         not media_type or media_type in ALLOWED_TYPES[extension]
@@ -367,17 +457,40 @@ def upload_material(
     )
     try:
         if extracted_name:
-            material.chunks = [MaterialChunk(position=i, locator=loc, text=part)
-                               for i,(loc,part) in enumerate(document_chunks(extracted, extension))]
+            material.chunks = _material_chunks(extracted, extension)
         db.add(material)
+        if operation_row is not None:
+            operation_row.status = "completed"
+            operation_row.progress = 100
+            operation_row.message = "Material processed"
+            operation_row.result = {
+                "material_id": material.id,
+                "course_id": course_id,
+                "status": material.status,
+                "chunks": len(material.chunks),
+            }
+            operation_row.finished_at = now_utc()
+            db.add(operation_row)
         db.commit()
-    except Exception:
+    except Exception as exc:
         db.rollback()
+        if normalized_key:
+            try:
+                failed = db.get(AIOperation, normalized_key)
+                if failed is not None:
+                    failed.status = "failed"
+                    failed.error = f"{type(exc).__name__}: {exc}"[:500]
+                    failed.finished_at = now_utc()
+                    db.commit()
+            except Exception:
+                db.rollback()
         destination.unlink(missing_ok=True)
         if extracted_name:
             (storage_root / extracted_name).unlink(missing_ok=True)
         raise
     db.refresh(material)
+    if material.chunks:
+        index_material_best_effort(material)
     return material
 
 
@@ -396,6 +509,7 @@ def delete_material(
     stored_names = (material.storage_name, material.extracted_name)
     db.delete(material)
     db.commit()
+    delete_material_vectors(course_id, material_id)
     for storage_name in stored_names:
         if storage_name and Path(storage_name).name == storage_name:
             try:
@@ -554,53 +668,50 @@ def generate_roadmap(
     from app.services import roadmap_calls, ROADMAP_CALL_LIMIT
     budget = roadmap_calls.set(iter(range(ROADMAP_CALL_LIMIT)))
     try:
-        known_material_ids = {material["id"] for material in material_context}
-        proposal: RoadmapProposal | None = None
-        for attempt in range(2):
-            try:
-                candidate = anyio.run(generator.generate, context)
-                validate_roadmap(candidate, known_material_ids)
-                validate_chunk_references(candidate, {c["id"]: c["material_id"] for c in chunk_context})
+        with trace_workflow("roadmap_generation", db=db, course_id=course_id) as trace:
+            trace.record_generator(generator)
+            trace.add_step(
+                "validate_roadmap_input",
+                status="ok",
+                materials=len(material_context),
+                chunks=len(chunk_context),
+            )
+            known_material_ids = {material["id"] for material in material_context}
+            proposal: RoadmapProposal = run_roadmap_graph(
+                generator,
+                context,
+                known_material_ids=known_material_ids,
+                chunk_sources={c["id"]: c["material_id"] for c in chunk_context},
+            )
 
-            except BatchOutputError:
-                raise
-            except InvalidRoadmap as exc:
-                if attempt == 1:
-                    raise
-                logger.info(
-                    "Retrying invalid roadmap proposal with validation feedback: %s",
-                    exc,
+            required_warnings = list(context_warnings)
+            if material_context:
+                ungrounded = [s.title for s in proposal.sessions if not s.supporting_chunk_ids]
+                if ungrounded:
+                    required_warnings.append("No material citation for these proposed sessions: " + ", ".join(ungrounded) + ". Review them as inferences.")
+            if not material_context:
+                required_warnings.append(
+                    "No extracted teaching materials were available; verify coverage manually."
                 )
-                context["validation_feedback"] = str(exc)
-            else:
-                proposal = candidate
-                break
-        if proposal is None:
-            raise InvalidRoadmap(
-                "The model response could not be validated after one correction attempt."
+            if not groups:
+                required_warnings.append(
+                    "No instructor groups were provided; confirm session timing after setup."
+                )
+            if any(material.status == "partial" for material in material_records):
+                required_warnings.append(
+                    "At least one material was only partially extracted; confirm omitted pages."
+                )
+            if not full_evidence and len(material_records) > MAX_CONTEXT_MATERIALS:
+                required_warnings.append(
+                    f"Only the {MAX_CONTEXT_MATERIALS} most recently processed materials were included."
+                )
+            proposal.warnings = (required_warnings + proposal.warnings)[:30]
+            trace.add_step(
+                "verify_roadmap_evidence",
+                status="ok",
+                sessions=len(proposal.sessions),
+                warnings=len(proposal.warnings),
             )
-        required_warnings = list(context_warnings)
-        if material_context:
-            ungrounded = [s.title for s in proposal.sessions if not s.supporting_chunk_ids]
-            if ungrounded:
-                required_warnings.append("No material citation for these proposed sessions: " + ", ".join(ungrounded) + ". Review them as inferences.")
-        if not material_context:
-            required_warnings.append(
-                "No extracted teaching materials were available; verify coverage manually."
-            )
-        if not groups:
-            required_warnings.append(
-                "No instructor groups were provided; confirm session timing after setup."
-            )
-        if any(material.status == "partial" for material in material_records):
-            required_warnings.append(
-                "At least one material was only partially extracted; confirm omitted pages."
-            )
-        if not full_evidence and len(material_records) > MAX_CONTEXT_MATERIALS:
-            required_warnings.append(
-                f"Only the {MAX_CONTEXT_MATERIALS} most recently processed materials were included."
-            )
-        proposal.warnings = (required_warnings + proposal.warnings)[:30]
     except GeneratorNotConfigured as exc:
         raise HTTPException(503, str(exc)) from exc
     except InvalidRoadmap as exc:

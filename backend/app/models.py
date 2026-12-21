@@ -130,6 +130,14 @@ class MaterialChunk(Base):
     position: Mapped[int]
     locator: Mapped[str] = mapped_column(Text)
     text: Mapped[str] = mapped_column(Text)
+    section_title: Mapped[str | None] = mapped_column(String(200))
+    page_number: Mapped[int | None] = mapped_column(Integer)
+    parent_key: Mapped[str | None] = mapped_column(String(80))
+    parent_text: Mapped[str | None] = mapped_column(Text)
+    content_type: Mapped[str | None] = mapped_column(String(30))
+    speaker: Mapped[str | None] = mapped_column(String(120))
+    start_ms: Mapped[int | None] = mapped_column(Integer)
+    end_ms: Mapped[int | None] = mapped_column(Integer)
 
 
 class RoadmapVersion(TimestampMixin, Base):
@@ -398,3 +406,58 @@ class DiscoveryEvent(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     checked_at: Mapped[float | None] = mapped_column(Float)
     attempts: Mapped[int] = mapped_column(default=0)
+
+
+class AIWorkflowRun(Base):
+    __tablename__ = "ai_workflow_runs"
+    __table_args__ = (
+        Index("ix_ai_workflow_runs_workflow_created", "workflow", "created_at"),
+        Index("ix_ai_workflow_runs_course", "course_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    workflow: Mapped[str] = mapped_column(String(80), nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(80))
+    graph: Mapped[str | None] = mapped_column(String(80))
+    course_id: Mapped[str | None] = mapped_column(String(36))
+    group_id: Mapped[str | None] = mapped_column(String(36))
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(60))
+    model: Mapped[str | None] = mapped_column(String(120))
+    fallback_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    retry_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    tokens: Mapped[int | None] = mapped_column(Integer)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    steps: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default=text("'[]'"))
+    guardrails: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    metrics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
+
+
+class AIOperation(Base):
+    __tablename__ = "ai_operations"
+    __table_args__ = (
+        Index("ix_ai_operations_status_created", "status", "created_at"),
+        Index("ix_ai_operations_course", "course_id"),
+        Index("ix_ai_operations_kind_fingerprint", "kind", "fingerprint"),
+    )
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(60), nullable=False)
+    course_id: Mapped[str | None] = mapped_column(String(36))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    message: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

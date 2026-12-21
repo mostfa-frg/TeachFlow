@@ -1,9 +1,10 @@
 """TeachFlow application setup and cross-cutting HTTP handlers."""
 
 import logging
+import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +28,24 @@ app = FastAPI(
     ),
     version="0.2.0",
 )
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    from app.ai.observability import reset_request_id, sanitize_request_id, set_request_id
+
+    incoming = request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID")
+    request_id = sanitize_request_id(incoming) or uuid.uuid4().hex
+    request.state.request_id = request_id
+    token = set_request_id(request_id)
+    try:
+        response = await call_next(request)
+    finally:
+        reset_request_id(token)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 @app.exception_handler(HTTPException)
 def http_error_handler(_request, exc: HTTPException) -> JSONResponse:
     detail = exc.detail if isinstance(exc.detail, str) else "Request could not be completed."
@@ -64,6 +83,14 @@ def workflow_timing() -> FileResponse:
     return FileResponse(Path(__file__).resolve().parents[2] / "frontend" / "timing.html")
 
 
+@app.get("/evaluation", include_in_schema=False)
+def evaluation_dashboard() -> FileResponse:
+    return FileResponse(
+        Path(__file__).resolve().parents[2] / "frontend" / "evaluation.html",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 @app.get("/assets/teachflow-logo.svg", include_in_schema=False)
 def teachflow_logo() -> FileResponse:
     return FileResponse(
@@ -96,3 +123,6 @@ app.include_router(preferences_router)
 
 from app.suggestions import router as suggestions_router
 app.include_router(suggestions_router)
+
+from app.ai_api import router as ai_router
+app.include_router(ai_router)

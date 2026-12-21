@@ -6,6 +6,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
+from types import SimpleNamespace
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -16,7 +17,7 @@ from sqlalchemy import inspect, select, update
 
 from app.db import SessionLocal
 from app.models import AIRun, Course, PlanningJob
-from app.providers import PROVIDER_ERRORS, SharedGenerator, can_fall_back
+from app.providers import PROVIDER_ERRORS, FallbackGenerator, SharedGenerator, can_fall_back
 from app.roadmap_batches import passage_batches
 from app.schemas import RoadmapProposal
 from app.services import InvalidRoadmap, GeneratorNotConfigured, validate_chunk_references, validate_roadmap
@@ -148,6 +149,8 @@ def run(key, generator):
                 if isinstance(generator, SharedGenerator):
                     # Per-job clients isolate telemetry and keep the preferred model stable.
                     generator = Planner(db, job, SharedGenerator({k:c.config for k,c in generator.clients.items()}))
+                elif isinstance(generator, FallbackGenerator):
+                    generator = Planner(db, job, SimpleNamespace(clients={"primary": generator}))
                 result = domain.generate_roadmap(job.course_id, key, db, generator)
                 job.status, job.roadmap_id, job.message = "done",result.id,"Ready for review"
             except Exception as exc:

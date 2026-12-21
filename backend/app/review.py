@@ -25,6 +25,9 @@ from app.models import (
 )
 from app.subtitles import SUBTITLE_FORMATS, cues, decode_transcript
 from app.services import GeneratorNotConfigured, InvalidRoadmap
+from app.ai.workflows.common import WorkflowOutputError
+from app.ai.workflows.debrief import run_debrief_workflow
+from app.ai.workflows.teaching_material import run_teaching_material_workflow
 from app.workspace import group_session
 
 router = APIRouter(prefix="/api/v1")
@@ -180,13 +183,16 @@ def upload_review(
     notice = ""
     goals = objectives(session)
     try:
-        generated = structured(
-            generator, dict(objectives=goals, transcript=transcript), GeneratedCoverage,
-            "Assess observed coverage per objective using exact quoted snippets. Explain briefly how each quote demonstrates the objective, or why evidence is insufficient. Omit start and end; give the one-based occurrence for repeated snippets. Report uncertainty.",
+        generated = run_debrief_workflow(
+            generator,
+            objectives=goals,
+            transcript=transcript,
+            schema=GeneratedCoverage,
+            db=db,
+            group_id=group_id,
+            session_id=session_id,
         )
-    except HTTPException as exc:
-        if exc.status_code != 502:
-            raise
+    except WorkflowOutputError as exc:
         notice = "The provider could not supply valid findings. Review the transcript in this manual draft."
 
 
@@ -299,14 +305,20 @@ def create_package(
     generated = None
     if not row.import_key:
         session = db.get(TeachingSession, row.session_id)
-        generated = structured(
-            generator,
-            dict(
-                session=session.title, objectives=objectives(session), findings=row.findings
-            ),
-            PackageDraft,
-            "Draft four instructor-editable items using the approved evidence. Do not claim unobserved topics were covered.",
-        )
+        try:
+            generated = run_teaching_material_workflow(
+                generator,
+                session=session.title,
+                objectives=objectives(session),
+                findings=row.findings,
+                schema=PackageDraft,
+                db=db,
+                group_id=row.group_id,
+            )
+        except WorkflowOutputError as exc:
+            raise HTTPException(
+                502, "Provider response unavailable or invalid. Retry the request."
+            ) from exc
     db.rollback()
     begin_edit(db)
     row = get_record(db, SessionReview, key)

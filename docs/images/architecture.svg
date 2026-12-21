@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 770" width="1200" height="770" role="img" aria-label="TeachFlow AI architecture overview">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5f6f66"/>
+    </marker>
+    <marker id="arrow-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8b6f4e"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f8f5; }
+      .title { font: 700 24px "Segoe UI", Arial, sans-serif; fill: #1f2a24; }
+      .subtitle { font: 400 13px "Segoe UI", Arial, sans-serif; fill: #5a655e; }
+      .zone { fill: #ffffff; stroke: #d7ddd6; stroke-width: 1.5; }
+      .zone-label { font: 700 12px "Segoe UI", Arial, sans-serif; fill: #56705f; letter-spacing: .04em; text-transform: uppercase; }
+      .box { fill: #eef3ec; stroke: #b7c6b9; stroke-width: 1.4; }
+      .box-new { fill: #e6eff7; stroke: #9db8cd; stroke-width: 1.4; }
+      .box-warn { fill: #fbf3e6; stroke: #d9bf95; stroke-width: 1.4; }
+      .box-muted { fill: #f2f2ee; stroke: #cfd2ca; stroke-width: 1.4; }
+      .box-title { font: 700 13px "Segoe UI", Arial, sans-serif; fill: #22302a; }
+      .box-text { font: 400 11px "Segoe UI", Arial, sans-serif; fill: #4d5a53; }
+      .mono { font: 600 11.5px Consolas, "Courier New", monospace; fill: #2f4a3b; }
+      .line { stroke: #5f6f66; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+      .line-dash { stroke: #8b6f4e; stroke-width: 1.8; fill: none; stroke-dasharray: 6 5; marker-end: url(#arrow-dash); }
+      .edge-label { font: 600 10.5px "Segoe UI", Arial, sans-serif; fill: #7a6446; }
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="770" rx="14"/>
+  <text class="title" x="40" y="42">TeachFlow AI architecture</text>
+  <text class="subtitle" x="40" y="63">Additive upgrade: relational database and FTS5 remain primary; Qdrant, provider fallback and LangSmith are optional.</text>
+
+  <!-- Browser UI -->
+  <rect class="box" x="420" y="82" width="360" height="50" rx="10"/>
+  <text class="box-title" x="600" y="104" text-anchor="middle">Browser UI — frontend/ (unchanged)</text>
+  <text class="box-text" x="600" y="120" text-anchor="middle">vanilla JS · same origin · existing instructor screens</text>
+  <path class="line" d="M600 132 V160"/>
+
+  <!-- API zone -->
+  <rect class="zone" x="40" y="164" width="1120" height="112" rx="12"/>
+  <text class="zone-label" x="58" y="186">FastAPI modular monolith</text>
+  <rect class="box" x="60" y="200" width="240" height="58" rx="9"/>
+  <text class="mono" x="180" y="223" text-anchor="middle">app/api/v1/router.py</text>
+  <text class="box-text" x="180" y="242" text-anchor="middle">existing course · roadmap · review routes</text>
+
+  <rect class="box-new" x="312" y="200" width="230" height="58" rx="9"/>
+  <text class="mono" x="427" y="223" text-anchor="middle">app/ai_api.py (new)</text>
+  <text class="box-text" x="427" y="242" text-anchor="middle">understand · plan · progress-analysis</text>
+  <text class="box-text" x="427" y="254" text-anchor="middle" font-size="10">approvals · /ai/status · /ai/runs</text>
+
+  <rect class="box" x="554" y="200" width="200" height="58" rx="9"/>
+  <text class="mono" x="654" y="223" text-anchor="middle">app/assistant.py</text>
+  <text class="box-text" x="654" y="242" text-anchor="middle">grounded answers, citations</text>
+
+  <rect class="box" x="766" y="200" width="374" height="58" rx="9"/>
+  <text class="mono" x="953" y="223" text-anchor="middle">app/planning.py · app/review.py</text>
+  <text class="box-text" x="953" y="242" text-anchor="middle">durable roadmap jobs · debrief · follow-up package</text>
+
+  <path class="line" d="M180 258 V300"/>
+  <path class="line" d="M427 258 V300"/>
+  <path class="line" d="M654 258 V300"/>
+  <path class="line" d="M953 258 V300"/>
+
+  <!-- Workflow zone -->
+  <rect class="zone" x="40" y="304" width="1120" height="128" rx="12"/>
+  <text class="zone-label" x="58" y="326">LangGraph workflows — backend/app/ai/workflows</text>
+  <rect class="box" x="60" y="340" width="164" height="74" rx="9"/>
+  <text class="box-title" x="142" y="364" text-anchor="middle">Material</text>
+  <text class="box-title" x="142" y="380" text-anchor="middle">understanding</text>
+  <text class="box-text" x="142" y="399" text-anchor="middle" font-size="10">typed state · verify · retry</text>
+
+  <rect class="box" x="234" y="340" width="130" height="74" rx="9"/>
+  <text class="box-title" x="299" y="372" text-anchor="middle">Roadmap</text>
+  <text class="box-text" x="299" y="393" text-anchor="middle" font-size="10">generate → validate</text>
+
+  <rect class="box" x="374" y="340" width="150" height="74" rx="9"/>
+  <text class="box-title" x="449" y="372" text-anchor="middle">Session planning</text>
+  <text class="box-text" x="449" y="393" text-anchor="middle" font-size="10">duration · objectives</text>
+
+  <rect class="box" x="534" y="340" width="190" height="74" rx="9"/>
+  <text class="box-title" x="629" y="364" text-anchor="middle">Session debrief ·</text>
+  <text class="box-title" x="629" y="380" text-anchor="middle">teaching material</text>
+  <text class="box-text" x="629" y="399" text-anchor="middle" font-size="10">quotes · findings · package</text>
+
+  <rect class="box" x="734" y="340" width="160" height="74" rx="9"/>
+  <text class="box-title" x="814" y="364" text-anchor="middle">Progress &amp; alert</text>
+  <text class="box-text" x="814" y="385" text-anchor="middle" font-size="10">deterministic rules only</text>
+  <text class="box-text" x="814" y="399" text-anchor="middle" font-size="10">(no LLM call)</text>
+
+  <rect class="box-warn" x="904" y="340" width="236" height="74" rx="9"/>
+  <text class="box-title" x="1022" y="364" text-anchor="middle">Approval gate</text>
+  <text class="box-text" x="1022" y="385" text-anchor="middle">LangGraph interrupt() / resume</text>
+  <text class="box-text" x="1022" y="399" text-anchor="middle" font-size="10">instructor decides; idempotent</text>
+
+  <path class="line" d="M142 414 V455"/>
+  <path class="line" d="M299 414 V455"/>
+  <path class="line" d="M449 414 V455"/>
+  <path class="line" d="M629 414 V455"/>
+  <path class="line" d="M814 414 V455"/>
+  <path class="line" d="M1022 414 V455"/>
+
+  <!-- AI services zone -->
+  <rect class="zone" x="40" y="459" width="1120" height="128" rx="12"/>
+  <text class="zone-label" x="58" y="481">AI services — backend/app/ai</text>
+
+  <rect class="box-new" x="60" y="496" width="210" height="74" rx="9"/>
+  <text class="mono" x="165" y="519" text-anchor="middle">providers/</text>
+  <text class="box-text" x="165" y="537" text-anchor="middle">primary → fallback</text>
+  <text class="box-text" x="165" y="552" text-anchor="middle" font-size="10">capabilities · retries · usage</text>
+
+  <rect class="box" x="280" y="496" width="140" height="74" rx="9"/>
+  <text class="mono" x="350" y="525" text-anchor="middle">guardrails.py</text>
+  <text class="box-text" x="350" y="544" text-anchor="middle" font-size="10">input · retrieval · output</text>
+
+  <rect class="box" x="430" y="496" width="130" height="74" rx="9"/>
+  <text class="mono" x="495" y="525" text-anchor="middle">embeddings.py</text>
+  <text class="box-text" x="495" y="544" text-anchor="middle" font-size="10">bge-m3 / hash</text>
+
+  <rect class="box" x="570" y="496" width="130" height="74" rx="9"/>
+  <text class="mono" x="635" y="525" text-anchor="middle">chunking.py</text>
+  <text class="box-text" x="635" y="544" text-anchor="middle" font-size="10">parent-child</text>
+
+  <rect class="box-new" x="710" y="496" width="230" height="74" rx="9"/>
+  <text class="mono" x="825" y="519" text-anchor="middle">retrieval/</text>
+  <text class="box-text" x="825" y="537" text-anchor="middle">dense + BM25 sparse → RRF</text>
+  <text class="box-text" x="825" y="552" text-anchor="middle" font-size="10">reranker · thresholds · evidence states</text>
+
+  <rect class="box" x="950" y="496" width="190" height="74" rx="9"/>
+  <text class="mono" x="1045" y="525" text-anchor="middle">observability.py</text>
+  <text class="box-text" x="1045" y="544" text-anchor="middle" font-size="10">traces · guardrail decisions</text>
+
+  <!-- Providers to LLMs -->
+  <path class="line" d="M150 570 V598 H175 V628"/>
+  <path class="line-dash" d="M250 570 V598 H400 V628"/>
+  <text class="edge-label" x="258" y="594">transient failures only</text>
+
+  <!-- Retrieval to Qdrant and DB fallback -->
+  <path class="line" d="M840 570 V628"/>
+  <path class="line-dash" d="M760 570 V600 H620 V628"/>
+  <text class="edge-label" x="628" y="596">SQLite fallback</text>
+
+  <!-- Observability to LangSmith -->
+  <path class="line-dash" d="M1045 570 V628"/>
+
+  <!-- Bottom row: external and storage -->
+  <rect class="box" x="60" y="630" width="230" height="86" rx="10"/>
+  <text class="box-title" x="175" y="658" text-anchor="middle">OpenRouter (primary)</text>
+  <text class="mono" x="175" y="678" text-anchor="middle">openai/gpt-oss-120b</text>
+  <text class="box-text" x="175" y="696" text-anchor="middle" font-size="10">configured via LLM_PROVIDER</text>
+
+  <rect class="box-muted" x="305" y="630" width="190" height="86" rx="10"/>
+  <text class="box-title" x="400" y="658" text-anchor="middle">OpenAI (fallback)</text>
+  <text class="mono" x="400" y="678" text-anchor="middle">gpt-4.1</text>
+  <text class="box-text" x="400" y="696" text-anchor="middle" font-size="10">optional, independent</text>
+
+  <rect class="box" x="510" y="630" width="220" height="86" rx="10"/>
+  <text class="box-title" x="620" y="658" text-anchor="middle">Relational DB + FTS5</text>
+  <text class="box-text" x="620" y="678" text-anchor="middle">SQLite by default · source of truth</text>
+  <text class="box-text" x="620" y="694" text-anchor="middle" font-size="9.5">materials · roadmaps · approvals · workflow runs</text>
+
+  <rect class="box-muted" x="745" y="630" width="180" height="86" rx="10"/>
+  <text class="box-title" x="835" y="658" text-anchor="middle">Qdrant (optional)</text>
+  <text class="box-text" x="835" y="678" text-anchor="middle">dense + sparse vectors</text>
+  <text class="box-text" x="835" y="696" text-anchor="middle" font-size="10">instructor / course filters</text>
+
+  <rect class="box-muted" x="940" y="630" width="190" height="86" rx="10"/>
+  <text class="box-title" x="1035" y="658" text-anchor="middle">LangSmith (optional)</text>
+  <text class="box-text" x="1035" y="678" text-anchor="middle">tracing off by default</text>
+  <text class="box-text" x="1035" y="696" text-anchor="middle" font-size="10">LANGSMITH_TRACING=true</text>
+
+  <text class="subtitle" x="40" y="748">All layers persist through the relational database; Qdrant points are derived and can be rebuilt with scripts/index_vectors.py.</text>
+</svg>

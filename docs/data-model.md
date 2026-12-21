@@ -14,3 +14,11 @@ Courses and their dependent records are deleted with cascade behavior. A draft p
 Material chunks retain source locations and text for roadmap citations. Sessions may link to multiple topics and to other sessions through typed edges. Reviews belong to a group and session and store objective findings and quoted transcript evidence.
 
 Planning jobs belong to courses. Each job retains its draft version ID, current stage and content-addressed source outlines. AI runs record each planning attempt, its provider, model, elapsed milliseconds, outcome and token total when supplied.
+
+## AI additions (migration 0019)
+
+- **MaterialChunk metadata**: additive nullable columns store hierarchical parent context (`parent_id`, `parent_text`), content type, section title, speaker and transcript timestamps. Existing chunks keep their original `text`, `locator` and offsets.
+- **AIWorkflowRun** (`ai_workflow_runs`): one row per traced workflow execution with `workflow`, optional `course_id`/`group_id`, `status`, `provider`, `model`, `fallback_used`, `tokens`, `latency_ms`, JSON `steps` and `guardrails`, `error` and `created_at`. Rows are append-only execution telemetry and are not referenced by course data.
+- **Qdrant points** (optional, outside the relational database): dense and sparse vectors plus payload metadata (`instructor_id`, `course_id`, `material_id`, `chunk_id`, source locator, transcript timing). They are derived from relational chunks and can be rebuilt with `scripts/index_vectors.py backfill`.
+
+All changes are additive: no existing table, column, row or migration is removed, and `alembic downgrade -1` removes only the new columns/table.

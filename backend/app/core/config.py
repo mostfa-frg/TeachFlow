@@ -26,6 +26,11 @@ class Settings:
     ).strip().lower()
     roadmap_batch_bytes: int = max(1024, int(os.getenv("ROADMAP_BATCH_BYTES", "10000")))
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
+    llm_provider: str = field(default=os.getenv("LLM_PROVIDER", "").strip().lower())
+    llm_reasoning_effort: str | None = field(
+        default=(os.getenv("LLM_REASONING_EFFORT", "").strip().lower() or None)
+    )
+    llm_max_retries: int = field(default=max(0, int(os.getenv("LLM_MAX_RETRIES", "2"))))
 
 
 settings = Settings()

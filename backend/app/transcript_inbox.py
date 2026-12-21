@@ -89,8 +89,10 @@ class Inbox:
 
 @asynccontextmanager
 async def lifespan(app):
+    from app.ai.jobs import interrupt_stale_operations
     from app.planning import interrupt_stale_jobs
     await asyncio.to_thread(interrupt_stale_jobs)
+    await asyncio.to_thread(interrupt_stale_operations)
     setting = os.getenv("TRANSCRIPT_WATCH_DIR")
     stopping = Event()
     inbox_task = asyncio.create_task(asyncio.to_thread(Inbox(Path(setting)).poll, stopping)) if setting else None
